@@ -1,0 +1,309 @@
+/* css/layout.css
+   Splash, barra lateral, menú de perfil, saludo y estructura principal.
+   Orden de carga en index.html: tokens → layout → components → views.
+   Parte de la refactorización de v2.1 (sin cambios visuales ni funcionales). */
+
+/* =====================================================================
+   Splash de inicio
+   ===================================================================== */
+
+.splash {
+  position: fixed; inset: 0; z-index: 200;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bg);
+  opacity: 1;
+  transition: opacity .45s ease;
+}
+
+.splash.splash-hide { opacity: 0; pointer-events: none; }
+
+.splash-box { position: relative; width: 112px; height: 112px; display: flex; align-items: center; justify-content: center; }
+
+.splash-icon { display: block; }
+
+.splash-ring {
+  position: absolute; inset: 0; border-radius: 50%;
+  border: 1.5px solid var(--line);
+  border-top-color: var(--accent);
+  animation: giro .9s linear infinite;
+}
+
+@keyframes giro { to { transform: rotate(360deg); } }
+
+/* =====================================================================
+   Layout general: barra lateral fija + área principal centrada
+   ===================================================================== */
+
+.app { --sb-w: 280px; min-height: 100vh; }
+
+.sidebar {
+  position: fixed; top: 0; bottom: 0; left: 0;
+  width: var(--sb-w);
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 14px;
+  padding: 14px 12px;
+  z-index: 30;
+  transform: translateX(0);
+  visibility: visible;
+  transition: transform .3s ease, visibility 0s linear 0s, background .4s ease;
+}
+
+.app[data-sidebar="collapsed"] .sidebar {
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform .3s ease, visibility 0s linear .3s, background .4s ease;
+}
+
+.main {
+  margin-left: var(--sb-w);
+  min-height: 100vh;
+  transition: margin-left .3s ease;
+}
+
+.app[data-sidebar="collapsed"] .main { margin-left: 0; }
+
+.main-inner {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 4px 28px 48px;
+  display: flex; flex-direction: column; gap: 18px;
+}
+
+.topbar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 14px 28px; min-height: 64px;
+}
+
+.topbar-spacer { flex: 1; }
+
+.app:not([data-sidebar="collapsed"]) #sidebarOpenBtn { display: none; }
+
+.sidebar-scrim { display: none; }
+
+/* =====================================================================
+   Barra lateral: perfil + menú flotante
+   ===================================================================== */
+
+.sidebar-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+.profile-wrap { position: relative; min-width: 0; flex: 1; }
+
+.profile-trigger {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  background: transparent; border: 1px solid transparent; color: var(--text);
+  border-radius: var(--radius-md); padding: 6px 8px; cursor: pointer; text-align: left;
+  transition: background .15s ease;
+}
+
+.profile-trigger:hover, .profile-trigger.open { background: var(--surface-2); }
+
+.profile-name { font-size: 14px; font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.chev { color: var(--text-faint); display: inline-flex; transition: transform .2s ease; }
+
+.profile-trigger.open .chev { transform: rotate(180deg); }
+
+.avatar {
+  width: 30px; height: 30px; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-family: var(--font-serif); font-size: 15px; font-weight: 700; flex-shrink: 0;
+}
+
+.profile-menu {
+  position: absolute; top: calc(100% + 6px); left: 0;
+  width: 248px; z-index: 40;
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-md); box-shadow: var(--shadow);
+  padding: 6px;
+  animation: menuIn .14s ease-out;
+}
+
+@keyframes menuIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+
+.menu-item {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  background: transparent; border: none; color: var(--text);
+  border-radius: var(--radius-sm); padding: 8px 10px;
+  font-size: 13.5px; cursor: pointer; text-align: left;
+}
+
+button.menu-item:hover { background: var(--surface-2); }
+
+.menu-item .ico { color: var(--text-dim); }
+
+.menu-theme { cursor: default; }
+
+.menu-label { flex: 1; }
+
+.menu-sep { height: 1px; background: var(--line); margin: 6px 4px; }
+
+.menu-version {
+  display: block; width: 100%; background: transparent; border: none;
+  color: var(--text-faint); font-size: 11px; padding: 6px 10px 4px; cursor: pointer; text-align: left;
+}
+
+.menu-version:hover { color: var(--text-dim); text-decoration: underline; }
+
+/* Selector Claro / Oscuro */
+
+.seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
+
+.seg button {
+  background: transparent; border: none; color: var(--text-dim);
+  font-size: 11.5px; padding: 3px 9px; border-radius: 999px; cursor: pointer;
+}
+
+.seg button.active { background: var(--accent); color: var(--on-accent); }
+
+/* =====================================================================
+   Barra lateral: lista de hábitos
+   ===================================================================== */
+
+/* ---------- Lista de hábitos ---------- */
+
+.list-head { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; min-height: 28px; }
+
+.list-title { font-size: 12.5px; font-weight: 600; color: var(--text-dim); letter-spacing: .01em; }
+
+.habit-list { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; flex: 1; min-height: 80px; margin: 0 -4px; padding: 0 4px; }
+
+.habit-row {
+  display: flex; align-items: center; gap: 9px;
+  border-radius: var(--radius-sm); padding: 8px 8px;
+  cursor: pointer; border: 1px solid transparent;
+  transition: background .12s ease;
+}
+
+.habit-row:hover { background: var(--surface-2); }
+
+.habit-row.active { background: var(--accent-soft); }
+
+.habit-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--habit-color, var(--accent)); flex-shrink: 0; }
+
+.habit-name { flex: 1; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+.habit-streak { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; color: var(--text-dim); white-space: nowrap; }
+
+.habit-streak svg { color: var(--ember); }
+
+.habit-tools { display: none; align-items: center; gap: 1px; }
+
+.habit-row:hover .habit-tools, .habit-row:focus-within .habit-tools { display: flex; }
+
+.habit-row:hover .habit-streak, .habit-row:focus-within .habit-streak { display: none; }
+
+@media (hover: none) {
+  .habit-tools { display: flex; }
+  .habit-streak { display: none; }
+}
+
+.habits-empty { color: var(--text-faint); font-size: 13px; padding: 20px 6px; text-align: center; line-height: 1.5; }
+
+/* =====================================================================
+   Saludo (cabecera del área principal)
+   ===================================================================== */
+
+.greeting {
+  display: flex; align-items: center; justify-content: space-between; gap: 20px;
+  padding: 8px 4px 4px;
+}
+
+.greeting-text { min-width: 0; }
+
+.greet-date { font-size: 12px; color: var(--text-faint); margin-bottom: 6px; }
+
+.greet-line { font-size: clamp(26px, 4vw, 36px); font-weight: 600; letter-spacing: .1px; line-height: 1.15; }
+
+.greet-sub { margin: 8px 0 0; color: var(--text-dim); font-size: 14px; max-width: 52ch; line-height: 1.5; }
+
+:root[data-mode="private"] .greet-sub { cursor: pointer; }
+
+.status-line { margin-top: 8px; font-size: 12.5px; color: var(--text-faint); display: flex; align-items: center; gap: 6px; }
+
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+
+.greeting-right { display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+
+.greet-icon { color: var(--ember); display: inline-flex; }
+
+.day-ring { position: relative; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+.day-ring svg { position: absolute; top: 0; left: 0; transform: rotate(-90deg); }
+
+.day-ring circle { transition: stroke-dashoffset .5s ease; }
+
+.day-ring-label { position: relative; font-size: 11px; font-weight: 600; color: var(--text); z-index: 1; }
+
+/* =====================================================================
+   Contenedor .panel (lo usan Bitácora, Tareas y Bóveda)
+   ===================================================================== */
+
+.panel {
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-lg); padding: 24px;
+  transition: background .4s ease; min-width: 0;
+}
+
+/* =====================================================================
+   Pestañas de la barra lateral y nivel en el perfil
+   ===================================================================== */
+
+/* ---------- Pestañas de la barra lateral ---------- */
+
+.sidebar-nav { display: flex; flex-direction: column; gap: 2px; }
+
+.nav-tab {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  background: transparent; border: 1px solid transparent; color: var(--text-dim);
+  border-radius: var(--radius-sm); padding: 8px 10px; font-size: 14px; cursor: pointer; text-align: left;
+  transition: background .12s ease, color .12s ease;
+}
+
+.nav-tab:hover { background: var(--surface-2); color: var(--text); }
+
+.nav-tab.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+.nav-label { flex: 1; min-width: 0; }
+
+.nav-badge {
+  font-size: 11px; color: var(--text-dim); background: var(--surface-3);
+  border-radius: 999px; padding: 1px 8px;
+}
+
+.nav-meta { font-size: 11.5px; color: var(--text-faint); white-space: nowrap; font-weight: 400; }
+
+.nav-tab.active .nav-meta { color: var(--accent); }
+
+/* ---------- Nivel en el perfil ---------- */
+
+.level-chip {
+  font-size: 10.5px; color: var(--accent); background: var(--accent-soft);
+  border-radius: 999px; padding: 1px 7px; flex-shrink: 0;
+}
+
+.menu-progress { padding: 8px 10px 6px; }
+
+.mp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+
+.mp-level { font-family: var(--font-serif); font-size: 16px; font-weight: 600; }
+
+.mp-sucres { font-size: 12px; color: var(--ember); }
+
+.menu-progress .rank-bar-fill { transition: width .4s ease; }
+
+/* =====================================================================
+   Pantallas pequeñas (≤ 760px)
+   ===================================================================== */
+
+@media (max-width: 760px) {
+  .main, .app[data-sidebar="collapsed"] .main { margin-left: 0; }
+  .sidebar { box-shadow: var(--shadow); }
+  .app[data-sidebar="open"] .sidebar-scrim { display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, .5); z-index: 25; }
+  .app:not([data-sidebar="collapsed"]) #sidebarOpenBtn { display: inline-flex; }
+  .topbar { padding: 12px 16px; }
+  .main-inner { padding: 4px 16px 40px; }
+  .panel { padding: 18px; }
+  .greeting { flex-direction: column; align-items: flex-start; }
+}

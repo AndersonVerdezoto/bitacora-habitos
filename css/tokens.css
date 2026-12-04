@@ -1,0 +1,145 @@
+/* css/tokens.css
+   Variables :root, temas claro/oscuro, tema morado del modo privado y base global.
+   Orden de carga en index.html: tokens → layout → components → views.
+   Parte de la refactorización de v2.1 (sin cambios visuales ni funcionales). */
+
+/* =====================================================================
+   Tokens base + tema OSCURO (por defecto) · tema CLARO · modo privado
+   ===================================================================== */
+
+/* ---------- Tokens base + tema OSCURO (por defecto) ---------- */
+
+:root {
+  --font-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Public Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --radius-lg: 18px;
+  --radius-md: 12px;
+  --radius-sm: 8px;
+  --cell: 14px;
+
+  --bg: #1F1B17;
+  --surface: #2A2420;
+  --surface-2: #352E28;
+  --surface-3: #40372F;
+  --line: #4A4038;
+  --text: #EDE3D2;
+  --text-dim: #A99C87;
+  --text-faint: #8A7F6E;
+  --accent: #5D9C8C;
+  --accent-soft: rgba(93, 156, 140, 0.18);
+  --on-accent: #1F1B17;
+  --ember: #D9A441;
+  --danger: #C1573F;
+  --danger-soft: rgba(193, 87, 63, 0.16);
+  --shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+}
+
+/* ---------- Tema CLARO ---------- */
+
+:root[data-theme="light"] {
+  --bg: #F3EEE3;
+  --surface: #FBF8F1;
+  --surface-2: #F1EBDC;
+  --surface-3: #E7DFCB;
+  --line: #DBD1B9;
+  --text: #2C2620;
+  --text-dim: #766B58;
+  --text-faint: #8F846D;
+  --accent: #3E7A6C;
+  --accent-soft: rgba(62, 122, 108, 0.12);
+  --on-accent: #FBF8F1;
+  --ember: #B07A1E;
+  --danger: #A6402C;
+  --danger-soft: rgba(166, 64, 44, 0.1);
+  --shadow: 0 18px 40px rgba(60, 50, 30, 0.12);
+}
+
+/* ---------- Modo privado (neutro oscuro + acentos morados) ----------
+   Se declara con :root[...] y DESPUÉS de los temas para que siempre gane. */
+
+:root[data-mode="private"] {
+  --bg: #0F0D13;
+  --surface: #17131E;
+  --surface-2: #1E1828;
+  --surface-3: #2A2138;
+  --line: rgba(168, 85, 247, 0.28);
+  --text: #F5F3FA;
+  --text-dim: #CBBFE8;
+  --text-faint: #9C8FC2;
+  --accent: #7C3AED;
+  --accent-soft: rgba(124, 58, 237, 0.24);
+  --on-accent: #FFFFFF;
+  --ember: #A855F7;
+  --danger: #E8637F;
+  --danger-soft: rgba(232, 99, 127, 0.2);
+  --shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+}
+
+/* =====================================================================
+   Base global (reset, tipografía, iconos, foco, [hidden])
+   ===================================================================== */
+
+/* ---------- Base ---------- */
+
+* { box-sizing: border-box; }
+
+html, body {
+  min-height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  transition: background .4s ease, color .3s ease;
+  -webkit-font-smoothing: antialiased;
+}
+
+body { overflow-x: hidden; }
+
+h1, h2, h3 { font-family: var(--font-serif); margin: 0; }
+
+button { font-family: inherit; }
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Iconos SVG de trazo fino: heredan el color del texto */
+
+.ico { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+svg.icono { display: block; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+[hidden] { display: none !important; }
+
+/* =====================================================================
+   Scrollbars discretas
+   ===================================================================== */
+
+/* ---------- Scrollbars discretas ---------- */
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+
+::-webkit-scrollbar-track { background: transparent; }
+
+::-webkit-scrollbar-corner { background: transparent; }
+
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+
+::-webkit-scrollbar-thumb:hover { background: var(--text-faint); background-clip: padding-box; }
+
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+}
+
+/* =====================================================================
+   Pantallas pequeñas (≤ 760px)
+   ===================================================================== */
+
+@media (max-width: 760px) {
+  :root { --cell: 13px; }
+}
