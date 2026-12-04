@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bitácora — Anderson</title>
+  <link rel="icon" type="image/svg+xml" href="bitacora-icon.svg">
+
+  <!-- Aplica el tema guardado ANTES de pintar nada (corrige el bug del primer arranque en modo claro).
+       Si no hay tema guardado, el tema por defecto es oscuro. -->
+  <script>
+    (function () {
+      var tema = 'dark';
+      try {
+        var guardado = localStorage.getItem('anderson-habit-tracker-theme');
+        if (guardado === 'light' || guardado === 'dark') tema = guardado;
+      } catch (e) { /* sin acceso a storage: se queda en oscuro */ }
+      document.documentElement.setAttribute('data-theme', tema);
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+  <!-- ================= Splash de inicio (~700 ms, lo oculta js/main.js) ================= -->
+  <div class="splash" id="splash" aria-hidden="true">
+    <div class="splash-box">
+      <div class="splash-ring"></div>
+      <img class="splash-icon" src="bitacora-icon.svg" alt="" width="64" height="64">
+    </div>
+  </div>
+
+  <div class="app" id="app" data-sidebar="open">
+
+    <!-- ================= Barra lateral ================= -->
+    <aside class="sidebar" id="sidebar" aria-label="Barra lateral">
+      <div class="sidebar-top">
+        <div class="profile-wrap">
+          <button class="profile-trigger" id="profileTrigger" type="button" aria-haspopup="menu"
+            aria-expanded="false">
+            <span class="avatar" id="sidebarAvatar">A</span>
+            <span class="profile-name" id="sidebarName">Anderson</span>
+            <span class="level-chip mono" id="sidebarLevel">Nv 1</span>
+            <span class="chev" data-icono="chevronDown" data-tam="14"></span>
+          </button>
+
+          <!-- Menú flotante del perfil -->
+          <div class="profile-menu" id="profileMenu" role="menu" hidden>
+            <!-- Progresión: nivel, barra de XP y saldo de Sucres (lo rellena UI.js) -->
+            <div class="menu-progress" id="menuProgress">
+              <div class="mp-head">
+                <span class="mp-level" id="mpLevel">Nivel 1</span>
+                <span class="mp-sucres mono" id="mpSucres">0 Sucres</span>
+              </div>
+              <div class="rank-bar"><div class="rank-bar-fill" id="mpBar" style="width:0%"></div></div>
+              <div class="rank-text mono" id="mpXp">0 / 120 XP</div>
+            </div>
+            <div class="menu-sep"></div>
+
+            <button class="menu-item" id="menuProfile" type="button" role="menuitem">
+              <span class="ico" data-icono="user"></span><span>Perfil y estado</span>
+            </button>
+            <button class="menu-item" id="menuExport" type="button" role="menuitem">
+              <span class="ico" data-icono="download"></span><span>Exportar respaldo</span>
+            </button>
+            <button class="menu-item" id="menuImport" type="button" role="menuitem">
+              <span class="ico" data-icono="upload"></span><span>Importar respaldo</span>
+            </button>
+
+            <div class="menu-sep"></div>
+
+            <div class="menu-item menu-theme">
+              <span class="ico" data-icono="sun"></span>
+              <span class="menu-label">Tema</span>
+              <div class="seg" role="group" aria-label="Tema">
+                <button type="button" id="themeLight" data-tema="light">Claro</button>
+                <button type="button" id="themeDark" data-tema="dark">Oscuro</button>
+              </div>
+            </div>
+            <button class="menu-item" id="menuPrivate" type="button" role="menuitem">
+              <span class="ico" data-icono="lock"></span><span id="menuPrivateLabel">Modo privado</span>
+            </button>
+
+            <div class="menu-sep"></div>
+
+            <button class="menu-version" id="menuChangelog" type="button">v2.1.0 · Registro de cambios</button>
+          </div>
+        </div>
+
+        <button class="icon-btn ghost" id="sidebarCollapseBtn" type="button" aria-label="Contraer barra lateral"
+          title="Contraer barra lateral" data-icono="sidebar"></button>
+      </div>
+
+      <button class="add-btn" id="addBtn" type="button">
+        <span class="ico" data-icono="plus"></span><span id="addBtnLabel">Añadir hábito</span>
+      </button>
+
+      <!-- Pestañas: Bitácora / Tareas / Bóveda (se ocultan en modo privado) -->
+      <nav class="sidebar-nav" id="sidebarNav" aria-label="Secciones">
+        <button type="button" class="nav-tab active" data-vista="bitacora" aria-current="page">
+          <span class="ico" data-icono="book"></span><span class="nav-label">Bitácora</span>
+        </button>
+        <button type="button" class="nav-tab" data-vista="tareas">
+          <span class="ico" data-icono="listCheck"></span><span class="nav-label">Tareas</span>
+          <span class="nav-badge mono" id="navTasksCount" hidden>0</span>
+        </button>
+        <button type="button" class="nav-tab" data-vista="boveda">
+          <span class="ico" data-icono="vault"></span><span class="nav-label">Bóveda</span>
+          <span class="nav-meta mono" id="navVaultBalance">0 Sucres</span>
+        </button>
+      </nav>
+
+      <div class="list-head" id="listHead">
+        <span class="list-title" id="panelTitle">Tus hábitos</span>
+        <button class="icon-btn ghost small" id="supportBtn" type="button" aria-label="Apoyo rápido"
+          title="Apoyo rápido" data-icono="lifebuoy" data-tam="16" hidden></button>
+      </div>
+
+      <div class="habit-list" id="habitList"></div>
+    </aside>
+
+    <!-- Fondo oscuro para cerrar la barra lateral en pantallas pequeñas -->
+    <div class="sidebar-scrim" id="sidebarScrim"></div>
+
+    <!-- ================= Área principal ================= -->
+    <main class="main" id="main">
+      <div class="topbar">
+        <button class="icon-btn ghost" id="sidebarOpenBtn" type="button" aria-label="Mostrar barra lateral"
+          title="Mostrar barra lateral" data-icono="sidebar"></button>
+        <span class="topbar-spacer"></span>
+        <button class="chip-btn lock-btn" id="lockBtn" type="button" aria-label="Salir del modo privado"
+          title="Salir del modo privado">
+          <span class="ico" data-icono="lock" data-tam="15"></span><span>Salir</span>
+        </button>
+      </div>
+
+      <div class="main-inner">
+        <header class="greeting">
+          <div class="greeting-text">
+            <div class="greet-date mono" id="greetDate"></div>
+            <h1 class="greet-line" id="greetLine"></h1>
+            <p class="greet-sub" id="greetSub">Registra tus hábitos, un día a la vez.</p>
+            <div class="status-line" id="statusLine" hidden>
+              <span class="status-dot"></span><span id="statusText"></span>
+            </div>
+          </div>
+          <div class="greeting-right">
+            <span class="greet-icon" id="greetIcon"></span>
+            <div class="day-ring" id="dayRing" title="Hábitos completados hoy">
+              <svg viewBox="0 0 40 40" width="48" height="48">
+                <circle cx="20" cy="20" r="16" fill="none" stroke="var(--surface-3)" stroke-width="3.5"></circle>
+                <circle id="dayRingProgress" cx="20" cy="20" r="16" fill="none" stroke="var(--accent)"
+                  stroke-width="3.5" stroke-linecap="round" stroke-dasharray="100.53"
+                  stroke-dashoffset="100.53"></circle>
+              </svg>
+              <span class="day-ring-label mono" id="dayRingLabel">0/0</span>
+            </div>
+          </div>
+        </header>
+
+        <!-- Vista Bitácora (hábitos + mapa de calor) -->
+        <section class="panel" id="mainPanel"></section>
+        <!-- Vista Tareas -->
+        <section class="panel" id="tasksView" hidden></section>
+        <!-- Vista Bóveda -->
+        <section class="view-stack" id="vaultView" hidden></section>
+      </div>
+    </main>
+  </div>
+
+  <!-- ================= Modal: crear / editar hábito ================= -->
+  <div class="modal-backdrop" id="habitModalBackdrop" hidden>
+    <div class="modal modal-wide">
+      <h3 id="habitModalTitle">Nuevo hábito</h3>
+
+      <label class="field-label" for="habitNameInput">Nombre</label>
+      <input class="field-input" id="habitNameInput" type="text" maxlength="40" autocomplete="off"
+        placeholder="Ej. Rutina de ejercicio">
+
+      <label class="field-label" for="habitDescInput">Descripción o criterio <span class="optional">(opcional)</span></label>
+      <input class="field-input" id="habitDescInput" type="text" maxlength="80" autocomplete="off"
+        placeholder="Ej. Rutina en casa o caminata U-casa">
+
+      <label class="field-label" for="habitTagsInput">Etiquetas rápidas <span class="optional">(opcional, separadas por comas)</span></label>
+      <input class="field-input" id="habitTagsInput" type="text" maxlength="80" autocomplete="off"
+        placeholder="Ej. Casa, Gym, Caminata">
+
+      <!-- Modo de seguimiento de tiempo (se oculta en modo privado) -->
+      <div id="habitModeSection">
+        <div class="field-label">Seguimiento de tiempo</div>
+        <div class="mode-grid" id="modeGrid" role="radiogroup" aria-label="Modo de seguimiento de tiempo">
+          <button type="button" class="mode-card" data-modo="check" role="radio" aria-checked="true">
+            <span class="ico" data-icono="check" data-tam="20"></span>
+            <b>Check simple</b>
+            <small>Sin reloj</small>
+          </button>
+          <button type="button" class="mode-card" data-modo="cuenta" role="radio" aria-checked="false">
+            <span class="ico" data-icono="hourglass" data-tam="20"></span>
+            <b>Cuenta regresiva</b>
+            <small>Enfoque en minutos</small>
+          </button>
+          <button type="button" class="mode-card" data-modo="cronometro" role="radio" aria-checked="false">
+            <span class="ico" data-icono="stopwatch" data-tam="20"></span>
+            <b>Cronómetro libre</b>
+            <small>Mide el tiempo invertido</small>
+          </button>
+        </div>
+
+        <div class="timer-options" id="countdownBox" hidden>
+          <span class="timer-options-label">Duración del enfoque (min). Al llegar a 00:00 se marca el día.</span>
+          <div id="habitChips" class="chips-row">
+            <button type="button" class="timer-chip" data-min="15">15</button>
+            <button type="button" class="timer-chip" data-min="25">25</button>
+            <button type="button" class="timer-chip" data-min="45">45</button>
+            <button type="button" class="timer-chip" data-min="60">60</button>
+          </div>
+          <input type="number" class="timer-custom mono" id="habitCustomMin" min="1" max="600" placeholder="otro">
+        </div>
+      </div>
+
+      <div class="form-error" id="habitFormError" role="alert"></div>
+
+      <div class="modal-actions" style="margin-top:18px;">
+        <button class="btn-cancel" id="habitCancel" type="button">Cancelar</button>
+        <button class="btn-primary" id="habitSave" type="button">Crear hábito</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Modal: crear / editar tarea ================= -->
+  <div class="modal-backdrop" id="taskModalBackdrop" hidden>
+    <div class="modal modal-wide">
+      <h3 id="taskModalTitle">Nueva tarea</h3>
+
+      <label class="field-label" for="taskNameInput">Nombre</label>
+      <input class="field-input" id="taskNameInput" type="text" maxlength="60" autocomplete="off"
+        placeholder="Ej. Entregar el deber de cálculo">
+
+      <label class="field-label" for="taskDescInput">Descripción <span class="optional">(opcional)</span></label>
+      <input class="field-input" id="taskDescInput" type="text" maxlength="120" autocomplete="off"
+        placeholder="Ej. Capítulo 3, ejercicios 1 al 10">
+
+      <label class="field-label" for="taskTagsInput">Etiquetas <span class="optional">(opcional, separadas por comas)</span></label>
+      <input class="field-input" id="taskTagsInput" type="text" maxlength="80" autocomplete="off"
+        placeholder="Ej. Universidad, Urgente">
+
+      <div class="field-label">Prioridad</div>
+      <div class="prio-grid" id="prioGrid" role="radiogroup" aria-label="Prioridad">
+        <button type="button" class="prio-card prio-baja" data-prio="baja" role="radio" aria-checked="false">
+          <span class="ico" data-icono="flag" data-tam="16"></span><b>Baja</b><small>+10 XP · +10 Sucres</small>
+        </button>
+        <button type="button" class="prio-card prio-media" data-prio="media" role="radio" aria-checked="true">
+          <span class="ico" data-icono="flag" data-tam="16"></span><b>Media</b><small>+10 XP · +10 Sucres</small>
+        </button>
+        <button type="button" class="prio-card prio-alta" data-prio="alta" role="radio" aria-checked="false">
+          <span class="ico" data-icono="flag" data-tam="16"></span><b>Alta</b><small>+20 XP · +20 Sucres</small>
+        </button>
+      </div>
+
+      <div class="field-label">Temporizador de enfoque <span class="optional">(opcional)</span></div>
+      <div class="mode-grid two" id="taskModeGrid" role="radiogroup" aria-label="Temporizador de la tarea">
+        <button type="button" class="mode-card" data-modo="check" role="radio" aria-checked="true">
+          <span class="ico" data-icono="check" data-tam="20"></span>
+          <b>Sin temporizador</b>
+          <small>Se marca a mano</small>
+        </button>
+        <button type="button" class="mode-card" data-modo="cuenta" role="radio" aria-checked="false">
+          <span class="ico" data-icono="hourglass" data-tam="20"></span>
+          <b>Cuenta regresiva</b>
+          <small>Se completa al llegar a 00:00</small>
+        </button>
+      </div>
+
+      <div class="timer-options" id="taskCountdownBox" hidden>
+        <span class="timer-options-label">Duración del enfoque (min).</span>
+        <div id="taskChips" class="chips-row">
+          <button type="button" class="timer-chip" data-min="15">15</button>
+          <button type="button" class="timer-chip" data-min="25">25</button>
+          <button type="button" class="timer-chip" data-min="45">45</button>
+          <button type="button" class="timer-chip" data-min="60">60</button>
+        </div>
+        <input type="number" class="timer-custom mono" id="taskCustomMin" min="1" max="600" placeholder="otro">
+      </div>
+
+      <div class="form-error" id="taskFormError" role="alert"></div>
+
+      <div class="modal-actions" style="margin-top:18px;">
+        <button class="btn-cancel" id="taskCancel" type="button">Cancelar</button>
+        <button class="btn-primary" id="taskSave" type="button">Crear tarea</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Modal: eliminar hábito/adicción/tarea ================= -->
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal">
+      <h3>Eliminar</h3>
+      <p id="modalText">¿Estás seguro de eliminarlo?</p>
+      <div class="modal-actions">
+        <button class="btn-cancel" id="modalCancel" type="button">Cancelar</button>
+        <button class="btn-danger" id="modalConfirm" type="button">Eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Modal: apoyo rápido ================= -->
+  <div class="modal-backdrop" id="supportBackdrop" hidden>
+    <div class="modal">
+      <h3>Apoyo rápido</h3>
+      <p>El impulso baja solo en unos minutos. Prueba esto antes de decidir cualquier cosa.</p>
+      <ol class="support-steps">
+        <li><span class="num mono">1</span><b>Respira 4-4-6.</b>Inhala 4 segundos, sostén el aire 4, exhala en 6. Repite 4
+          veces.</li>
+        <li><span class="num mono">2</span><b>Nombra tu entorno.</b>5 cosas que ves, 4 que escuchas, 3 que puedes tocar
+          ahora mismo.</li>
+        <li><span class="num mono">3</span><b>Cambia de espacio.</b>Ponte de pie, sal del lugar donde surgió el impulso
+          y camina 2 minutos.</li>
+      </ol>
+      <div class="modal-actions">
+        <button class="btn-primary" id="supportClose" type="button">Ya estoy mejor</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Modal: PIN ================= -->
+  <div class="modal-backdrop" id="pinBackdrop" hidden>
+    <div class="modal">
+      <h3>Apartado reservado</h3>
+      <p>Ingresa el PIN para continuar.</p>
+      <input class="pin-input mono" id="pinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4"
+        autocomplete="off">
+      <div class="pin-error" id="pinError">PIN incorrecto.</div>
+      <div class="modal-actions" style="margin-top:16px;">
+        <button class="btn-cancel" id="pinCancel" type="button">Cancelar</button>
+        <button class="btn-primary" id="pinConfirm" type="button">Entrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Modal: detalle del día (check + etiquetas + nota) ================= -->
+  <div class="modal-backdrop" id="dayBackdrop" hidden>
+    <div class="modal">
+      <h3 id="dayModalDate">Día</h3>
+      <button class="day-toggle-btn" id="dayToggleBtn" type="button">Marcar como completado</button>
+      <div class="day-time-info mono" id="dayTimeInfo" hidden></div>
+      <p class="day-note-hint" id="dayNoteHint">Nota del día (opcional)</p>
+      <div class="tag-chips" id="dayTags"></div>
+      <textarea class="day-note-input" id="dayNoteInput" rows="3" maxlength="300"
+        placeholder="Escribe algo breve..."></textarea>
+      <div class="modal-actions" style="margin-top:14px;">
+        <button class="btn-cancel" id="dayCancel" type="button">Cerrar</button>
+        <button class="btn-primary" id="daySave" type="button">Guardar nota</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Modal: exportar respaldo (texto) ================= -->
+  <div class="modal-backdrop" id="exportBackdrop" hidden>
+    <div class="modal">
+      <h3>Exportar respaldo</h3>
+      <p>Copia este texto y guárdalo en un lugar seguro (notas, correo, etc.) para restaurarlo cuando lo necesites.</p>
+      <textarea class="day-note-input mono-text" id="exportTextarea" rows="10" readonly></textarea>
+      <div class="modal-actions" style="margin-top:14px; justify-content:space-between; align-items:center;">
+        <span id="exportCopiedMsg" style="font-size:12px; color:var(--accent); display:none;">¡Copiado!</span>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-cancel" id="exportClose" type="button">Cerrar</button>
+          <button class="btn-primary" id="exportCopyBtn" type="button">Copiar al portapapeles</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Modal: importar respaldo (texto) ================= -->
+  <div class="modal-backdrop" id="importBackdrop" hidden>
+    <div class="modal">
+      <h3>Importar respaldo</h3>
+      <p>Pega aquí el texto del respaldo que copiaste antes. Esto reemplazará tus datos actuales.</p>
+      <textarea class="day-note-input mono-text" id="importTextarea" rows="10"
+        placeholder="Pega aquí el JSON del respaldo..."></textarea>
+      <div class="pin-error" id="importError">El texto pegado no es un respaldo válido.</div>
+      <div class="modal-actions" style="margin-top:14px;">
+        <button class="btn-cancel" id="importClose" type="button">Cancelar</button>
+        <button class="btn-danger" id="importRestoreBtn" type="button">Restaurar datos</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Modal: perfil (estética Discord Dark) ================= -->
+  <div class="modal-backdrop" id="profileBackdrop" hidden>
+    <div class="modal modal-discord">
+      <div class="discord-header">
+        <div class="discord-avatar" id="profileAvatarBig">A</div>
+        <div class="discord-fields">
+          <div class="discord-label">Nombre</div>
+          <input class="discord-input name-input" id="profileNameInput" maxlength="24">
+          <div class="discord-label">Estado personalizado</div>
+          <input class="discord-input" id="profileStatusInput" maxlength="40" placeholder="Ej. En operación activa">
+        </div>
+      </div>
+
+      <div class="discord-summary">
+        <div class="discord-stat"><span class="ds-label">Rango táctico actual</span><span class="ds-value"
+            id="profileRank">—</span></div>
+        <div class="discord-stat"><span class="ds-label">Mayor racha histórica</span><span class="ds-value mono"
+            id="profileBestStreak">0 días</span></div>
+        <div class="discord-stat"><span class="ds-label">Días totales en victoria</span><span class="ds-value mono"
+            id="profileTotalDays">0</span></div>
+      </div>
+
+      <div class="modal-actions" style="margin-top:18px;">
+        <button class="btn-cancel" id="profileCancel" type="button">Cerrar</button>
+        <button class="discord-btn" id="profileSave" type="button">Guardar perfil</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Modal: registro de cambios ================= -->
+  <div class="modal-backdrop" id="changelogBackdrop" hidden>
+    <div class="modal modal-wide">
+      <h3>Registro de cambios</h3>
+      <div class="changelog" id="changelogList"></div>
+      <div class="modal-actions" style="margin-top:16px;">
+        <button class="btn-primary" id="changelogClose" type="button">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Aviso flotante: ganancias, errores del candado, canjes... (lo maneja UI.js) -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+
+</html>
