@@ -1,15 +1,21 @@
 // js/UI.js
-// Se encarga de pintar el DOM, el tema y los eventos del usuario. Los modales viven en ui/ModalManager.js
-// y los iconos SVG en ui/Icons.js; aquí solo se aplican los cambios que los modales le piden.
+// Orquestador de la interfaz: crea el ModalManager, el TimerPanel y las 3 vistas (inyectándoles icono y lo
+// que necesitan), y se queda con la barra lateral, el cambio de pestañas, el saludo, el menú del perfil,
+// el tema, los avisos (toast) y el cambio de día a medianoche.
+//   - Vistas:   ui/BitacoraView.js · ui/TareasView.js · ui/BovedaView.js
+//   - Reloj:    ui/TimerPanel.js      - Modales: ui/ModalManager.js      - Iconos: ui/Icons.js
 // No guarda datos por sí misma: le pide al storage (inyectado desde main.js) que lo haga.
-// v2.1: la economía (XP, niveles, Sucres) vive en ProgresoManager; aquí solo se muestra y se conecta.
+// v2.1: la economía (XP, niveles, Sucres) vive en ProgresoManager.
 
-import { Habito, hoyStr, formatearFecha } from './Habito.js';
+import { Habito, hoyStr } from './Habito.js';
 import { Tarea } from './Tarea.js';
-import { Timer } from './Timer.js';
 import { icono } from './ui/Icons.js';
 import { ModalManager } from './ui/ModalManager.js';
-import { escapeHtml, MESES, MESES_COMPLETOS } from './ui/Utils.js';
+import { TimerPanel } from './ui/TimerPanel.js';
+import { BitacoraView } from './ui/BitacoraView.js';
+import { TareasView } from './ui/TareasView.js';
+import { BovedaView } from './ui/BovedaView.js';
+import { escapeHtml, MESES_COMPLETOS } from './ui/Utils.js';
 
 // =====================================================================
 // Constantes
@@ -18,9 +24,6 @@ const VERSION_APP = '2.1.0';
 const PALETA = ['#5D9C8C', '#D9A441', '#C1573F', '#7B8FC9', '#B06BA8', '#6FA85D', '#D48A3E'];
 const CIRC_ANILLO = 2 * Math.PI * 16;
 const ANCHO_MOVIL = 760;                    // px: por debajo, la barra lateral es un panel superpuesto
-const CANJES_VISIBLES = 10;                 // últimos canjes que muestra la Bóveda
-const TEXTO_PRIORIDAD = { baja: 'Baja', media: 'Media', alta: 'Alta' };
-const ORDEN_PRIORIDAD = { alta: 0, media: 1, baja: 2 };   // para ordenar las pendientes
 
 const FRASES = [
   'No estás rompiendo una racha: estás construyendo una vida distinta a la de ayer.',
@@ -66,7 +69,7 @@ export class UI {
         alGuardarHabito: (datos, editId) => this._aplicarHabito(datos, editId),
         alGuardarTarea: (datos, editId) => this._aplicarTarea(datos, editId),
         alEliminar: (id, tipo) => this._eliminarItem(id, tipo),
-        alAlternarHoy: (habito) => this._alternarHoy(habito),
+        alAlternarHoy: (habito) => this.bitacora.alternarHoy(habito),
         alGuardarNota: (habito, fecha, texto) => this._guardarNotaDia(habito, fecha, texto),
         alGuardarPerfil: (perfil) => this._aplicarPerfil(perfil),
         alEntrarModoPrivado: () => this._entrarModoPrivado(),
@@ -74,16 +77,24 @@ export class UI {
       }
     });
 
-    // --- Vista Tareas ---
-    this.tareaEnfoqueId = null;          // tarea cuyo temporizador se muestra arriba
-    this.completadasAbiertas = false;    // sección "Completadas" colapsada por defecto
-
-    // --- Relojes ---
-    this.timers = new Map();   // id (hábito o tarea) -> Timer (siguen corriendo aunque cambies de vista)
-    this.audioCtx = null;      // contexto de Web Audio (se crea al pulsar Iniciar)
-
-    // --- Animación de subida de rango ---
-    this.rangoPrevio = new Map();   // id del hábito -> "min" del último rango mostrado
+    // --- Reloj y vistas ---
+    // Todo lo que necesitan les llega por inyección (funciones, no copias: el estado se reemplaza al importar).
+    const base = {
+      icono,                                  // iconos SVG (js/ui/Icons.js)
+      getEstado: () => this.estado,
+      getProgreso: () => this.progreso,
+      esPrivado: () => this.esPrivado,
+      guardar: () => this._guardar(),
+      renderTodo: () => this.renderTodo(),
+      toast: (texto) => this._toast(texto)
+    };
+    this.timerPanel = new TimerPanel({ ...base, getActividadEnPantalla: () => this._actividadEnPantalla() });
+    this.bitacora = new BitacoraView({
+      ...base, modales: this.modales, timerPanel: this.timerPanel,
+      getHabitoSeleccionado: () => this.habitoSeleccionado()
+    });
+    this.tareas = new TareasView({ ...base, modales: this.modales, timerPanel: this.timerPanel });
+    this.boveda = new BovedaView(base);
 
     this._toastTimer = null;
   }
@@ -113,6 +124,13 @@ export class UI {
     this._actualizarNav();
   }
 
+  /** Hábito o tarea cuyo panel de reloj está visible ahora mismo (lo consulta el TimerPanel). */
+  _actividadEnPantalla() {
+    if (this.vista === 'bitacora') return this.habitoSeleccionado();
+    if (this.vista === 'tareas') return this.tareas.actividadEnfocada();
+    return null;
+  }
+
   /** Dibuja solo la vista activa (los ids del panel del reloj nunca se repiten). */
   renderVista() {
     const v = this.vista;
@@ -122,9 +140,9 @@ export class UI {
     if (v !== 'bitacora') this.$('mainPanel').innerHTML = '';
     if (v !== 'tareas') this.$('tasksView').innerHTML = '';
     if (v !== 'boveda') this.$('vaultView').innerHTML = '';
-    if (v === 'bitacora') this.renderPanel();
-    else if (v === 'tareas') this.renderTareas();
-    else this.renderBoveda();
+    if (v === 'bitacora') this.bitacora.render();
+    else if (v === 'tareas') this.tareas.render();
+    else this.boveda.render();
   }
 
   /** Rellena todos los elementos de index.html que llevan data-icono="nombre" (y data-tam opcional). */
@@ -150,15 +168,8 @@ export class UI {
   _guardar() { this.storage.guardar(this.estado); }
   _esMovil() { return window.matchMedia(`(max-width: ${ANCHO_MOVIL}px)`).matches; }
 
-  /** "2026-12-03" -> "3 dic". */
-  _fechaCorta(iso) {
-    const [, m, d] = String(iso).split('-');
-    if (!m || !d) return '';
-    return `${Number(d)} ${MESES[Number(m) - 1]}`;
-  }
-
   // =====================================================================
-  // Aviso flotante (toast) y textos de ganancia
+  // Aviso flotante (toast)
   // =====================================================================
   _toast(texto) {
     const el = this.$('toast');
@@ -166,19 +177,6 @@ export class UI {
     el.hidden = false;
     clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => { el.hidden = true; }, 2800);
-  }
-
-  /** "+15 XP · +15 Sucres" (y "¡Nivel 3!" si subió de nivel). */
-  _textoGanancia(g) {
-    let texto = `+${g.xp} XP · +${g.sucres} Sucres`;
-    if (g.subioNivel) texto += ` · ¡Nivel ${g.nivelDespues}!`;
-    return texto;
-  }
-
-  _textoReversion(g, prefijo) {
-    let texto = `${prefijo} · −${g.xp} XP · −${g.sucres} Sucres`;
-    if (g.bajoNivel) texto += ` · Nivel ${g.nivelDespues}`;
-    return texto;
   }
 
   // =====================================================================
@@ -244,8 +242,7 @@ export class UI {
       this.modales.abrirTarea();
     } else {
       if (this._esMovil()) this._fijarSidebar('collapsed', false);
-      const campo = this.$('vaultNameInput');
-      if (campo) campo.focus();
+      this.boveda.enfocarFormulario();
     }
   }
 
@@ -403,190 +400,6 @@ export class UI {
   }
 
   // =====================================================================
-  // VISTA BITÁCORA: cabecera, rango, mapa de calor, estadísticas y reloj
-  // =====================================================================
-  renderPanel() {
-    const panel = this.$('mainPanel');
-    const habito = this.habitoSeleccionado();
-    if (!habito) {
-      panel.innerHTML = `
-        <div class="empty-state">
-          <div class="big">${icono(this.esPrivado ? 'shield' : 'book', 36)}</div>
-          <div>${this.esPrivado ? 'Añade lo que quieres superar para empezar tu registro.' : 'Añade un hábito para empezar tu bitácora del año.'}</div>
-        </div>`;
-      return;
-    }
-
-    const anio = new Date().getFullYear();
-    const ene1 = new Date(anio, 0, 1);
-    const dic31 = new Date(anio, 11, 31);
-    const hoy = new Date();
-    const hoyS = hoyStr();
-
-    // La cuadrícula empieza en lunes
-    const desfase = (ene1.getDay() + 6) % 7;
-    const inicio = new Date(ene1);
-    inicio.setDate(inicio.getDate() - desfase);
-
-    let celdasHtml = '', mesesHtml = '';
-    const cursor = new Date(inicio);
-    let columnas = 0, ultimoMes = -1;
-
-    while (cursor <= dic31) {
-      let colHtml = '', mesCol = null;
-      for (let fila = 0; fila < 7; fila++) {
-        const enAnio = cursor.getFullYear() === anio;
-        const ds = formatearFecha(cursor);
-        const esFuturo = cursor > hoy;
-        const esHoy = ds === hoyS;
-        const bloqueado = enAnio && !esFuturo && ds < habito.fechaCreacion;   // antes de crear el hábito
-        const hecho = enAnio && habito.estaCompletado(ds);
-        const tieneNota = enAnio && !!habito.obtenerNota(ds);
-        // Día pasado, no marcado y posterior a la creación: ya no se puede marcar (candado estricto)
-        const perdido = enAnio && !esFuturo && !bloqueado && !esHoy && !hecho;
-        if (enAnio && fila === 0) mesCol = cursor.getMonth();
-
-        if (!enAnio) {
-          colHtml += `<div class="cell" style="visibility:hidden"></div>`;
-        } else {
-          const color = this.esPrivado ? 'var(--accent)' : habito.color;
-          let titulo;
-          if (bloqueado) titulo = `${ds} · antes de crear este hábito`;
-          else if (esFuturo) titulo = `${ds} · aún no llega`;
-          else if (esHoy) titulo = `${ds} · hoy`;
-          else titulo = `${ds} · solo hoy se puede marcar`;
-          if (tieneNota) titulo += ' · tiene nota';
-          // Solo "Hoy" es interactivo (role=button + foco); las demás celdas solo abren la nota con clic derecho
-          colHtml += `<div class="cell${hecho ? ' done' : ''}${esFuturo ? ' future' : ''}${bloqueado ? ' locked' : ''}${perdido ? ' missed' : ''}${esHoy ? ' today' : ''}${tieneNota ? ' has-note' : ''}"
-            style="--habit-color:${color}" data-date="${ds}" ${esHoy ? 'role="button" tabindex="0"' : ''} title="${titulo}"></div>`;
-        }
-        cursor.setDate(cursor.getDate() + 1);
-      }
-      if (mesCol !== null && mesCol !== ultimoMes) { mesesHtml += `<div>${MESES[mesCol]}</div>`; ultimoMes = mesCol; }
-      else { mesesHtml += `<div></div>`; }
-      celdasHtml += colHtml;
-      columnas++;
-    }
-
-    const { actual, mejor, total } = habito.calcularRacha();
-    const diasTranscurridos = Math.floor((hoy - ene1) / 86400000) + 1;
-    const pct = diasTranscurridos > 0 ? Math.round((total / diasTranscurridos) * 100) : 0;
-    const nombreVisible = (habito.emoji ? habito.emoji + ' ' : '') + habito.nombre;
-
-    // --- Rango y progreso hacia el siguiente ---
-    const prog = habito.progresoRango();
-    const rango = prog.actual;
-    const previo = this.rangoPrevio.get(habito.id);
-    const subio = previo !== undefined && rango.min > previo;   // solo anima si realmente subió de rango
-    this.rangoPrevio.set(habito.id, rango.min);
-
-    let textoRango;
-    if (prog.siguiente) {
-      const dias = (n) => `${n} ${n === 1 ? 'día' : 'días'}`;
-      const faltan = prog.faltan === 1 ? 'Falta 1 día' : `Faltan ${prog.faltan} días`;
-      textoRango = `${prog.racha} / ${dias(prog.siguiente.min)} · ${faltan} para ${prog.siguiente.label}`;
-    } else {
-      textoRango = `${prog.racha} días · Rango máximo alcanzado`;
-    }
-
-    const descripcionHtml = habito.descripcion
-      ? `<p class="habit-desc">${escapeHtml(habito.descripcion)}</p>` : '';
-    const etiquetasHtml = habito.etiquetas.length
-      ? `<div class="tag-row">${habito.etiquetas.map(t => `<span class="tag-pill">#${escapeHtml(t)}</span>`).join('')}</div>` : '';
-
-    const hint = this.esPrivado
-      ? 'Clic en un día para ver su detalle y añadir una nota · solo hoy se puede marcar'
-      : 'Solo puedes marcar el día de hoy · clic derecho en cualquier día para añadir una nota';
-
-    panel.innerHTML = `
-      <div class="habit-header">
-        <div class="habit-title-block">
-          <div class="title-group">
-            <h2>${escapeHtml(nombreVisible)}</h2>
-            <span class="rank-badge${subio ? ' rank-up' : ''}"><span class="rank-icon">${icono(rango.icono, 15)}</span>${rango.label}</span>
-          </div>
-          ${descripcionHtml}
-          ${etiquetasHtml}
-        </div>
-        <div class="habit-actions">
-          <span class="year-label mono">${anio}</span>
-          <button type="button" class="icon-btn" id="noteTodayBtn" title="Nota de hoy" aria-label="Nota de hoy">${icono('note', 16)}</button>
-          <button type="button" class="icon-btn" id="editHabitBtn" title="Editar" aria-label="Editar">${icono('pencil', 16)}</button>
-        </div>
-      </div>
-
-      <div class="rank-progress">
-        <div class="rank-bar"><div class="rank-bar-fill${subio ? ' rank-up' : ''}" style="width:${prog.porcentaje}%"></div></div>
-        <div class="rank-text mono">${textoRango}</div>
-      </div>
-
-      <div class="heatmap-scroll">
-        <div class="month-labels" style="grid-template-columns: repeat(${columnas}, var(--cell));">${mesesHtml}</div>
-        <div class="heatmap" style="grid-template-columns: repeat(${columnas}, var(--cell));">${celdasHtml}</div>
-      </div>
-      <p class="heatmap-hint">${hint}</p>
-
-      <div class="stats-grid">
-        <div class="stat-card primary"><div class="stat-value">${actual}</div><div class="stat-label">Racha actual</div></div>
-        <div class="stat-card"><div class="stat-value">${mejor}</div><div class="stat-label">Mejor racha</div></div>
-        <div class="stat-card"><div class="stat-value">${total}</div><div class="stat-label">${this.esPrivado ? 'Días en victoria' : 'Días completados'}</div></div>
-        <div class="stat-card"><div class="stat-value">${pct}%</div><div class="stat-label">Del año transcurrido</div></div>
-      </div>
-      ${this._htmlTimer(habito)}
-    `;
-
-    // Botones de la cabecera del hábito
-    this.$('editHabitBtn').addEventListener('click', () => this.modales.abrirHabito(habito));
-    this.$('noteTodayBtn').addEventListener('click', () => this.modales.abrirDia(habito, hoyS));
-
-    // Celdas:
-    //  - Modo normal: clic en HOY marca/desmarca (con recompensa); otros días solo avisan del candado.
-    //  - Modo privado: clic abre el detalle del día.
-    //  - Clic derecho en cualquier día: abre la nota.
-    panel.querySelectorAll('.cell[data-date]').forEach(celda => {
-      const fecha = celda.dataset.date;
-      const accion = () => {
-        if (this.esPrivado) this.modales.abrirDia(habito, fecha);
-        else if (fecha === hoyStr()) this._alternarHoy(habito);
-        else this._toast('Solo puedes marcar el día de hoy · clic derecho para añadir una nota');
-      };
-      celda.addEventListener('click', accion);
-      celda.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        this.modales.abrirDia(habito, fecha);
-      });
-      if (celda.getAttribute('role') === 'button') {
-        celda.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); accion(); }
-        });
-      }
-    });
-
-    this._enlazarTimer(habito);   // botones del panel del reloj
-  }
-
-  /**
-   * Marca o desmarca HOY (candado estricto en Habito) y conecta la recompensa con ProgresoManager:
-   * al marcar suma XP y Sucres; al desmarcar por error los revierte.
-   */
-  _alternarHoy(habito) {
-    const hoy = hoyStr();
-    if (habito.estaCompletado(hoy)) {
-      const r = habito.desmarcar(hoy);
-      if (!r.ok) { this._toast(r.motivo); return; }
-      const g = this.progreso.revertirGanancia(r.recompensa.xp, r.recompensa.sucres);
-      this._toast(this._textoReversion(g, 'Desmarcado'));
-    } else {
-      const r = habito.completar(hoy);
-      if (!r.ok) { this._toast(r.motivo); return; }
-      const g = this.progreso.registrarGanancia(r.recompensa.xp, r.recompensa.sucres);
-      this._toast(this._textoGanancia(g));
-    }
-    this._guardar();
-    this.renderTodo();
-  }
-
-  // =====================================================================
   // Cambios que piden los modales (los formularios viven en ModalManager)
   // =====================================================================
 
@@ -604,7 +417,7 @@ export class UI {
         h.etiquetas = etiquetas;
         h.modoTiempo = modoTiempo;
         h.timerMinutos = timerMinutos;
-        this._descartarTimer(h.id);   // el reloj se vuelve a crear con el modo/duración nuevos
+        this.timerPanel.descartar(h.id);   // el reloj se vuelve a crear con el modo/duración nuevos
       }
     } else {
       // --- Creación ---
@@ -623,12 +436,12 @@ export class UI {
 
   /** Elimina un hábito, adicción o tarea (el modal ya pidió la confirmación). */
   _eliminarItem(id, tipo) {
-    this._descartarTimer(id);   // detiene su reloj si estaba corriendo
+    this.timerPanel.descartar(id);   // detiene su reloj si estaba corriendo
     if (tipo === 'tarea') {
       this.estado.tareas = this.estado.tareas.filter(t => t.id !== id);
-      if (this.tareaEnfoqueId === id) this.tareaEnfoqueId = null;
+      this.tareas.olvidar(id);
     } else {
-      this.rangoPrevio.delete(id);
+      this.bitacora.olvidar(id);
       const restantes = this.lista.filter(h => h.id !== id);
       if (this.esPrivado) this.estado.adicciones = restantes;
       else this.estado.habitos = restantes;
@@ -642,130 +455,7 @@ export class UI {
   _guardarNotaDia(habito, fecha, texto) {
     habito.guardarNota(fecha, texto);
     this._guardar();
-    this.renderPanel();
-  }
-
-  // =====================================================================
-  // VISTA TAREAS
-  // =====================================================================
-
-  /** Tarea cuyo temporizador se muestra arriba (solo si sigue pendiente y tiene cuenta regresiva). */
-  _tareaEnfoque() {
-    const t = this.estado.tareas.find(x => x.id === this.tareaEnfoqueId);
-    return t && !t.completada && t.modoTiempo === 'cuenta' ? t : null;
-  }
-
-  renderTareas() {
-    const cont = this.$('tasksView');
-    const tareas = this.estado.tareas;
-
-    // Pendientes: primero las de prioridad alta; a igualdad, las más antiguas primero
-    const pendientes = tareas.filter(t => !t.completada).sort((a, b) =>
-      ORDEN_PRIORIDAD[a.prioridad] - ORDEN_PRIORIDAD[b.prioridad] ||
-      a.fechaCreacion.localeCompare(b.fechaCreacion));
-    // Completadas: las más recientes primero
-    const completadas = tareas.filter(t => t.completada).sort((a, b) =>
-      (b.fechaCompletada || '').localeCompare(a.fechaCompletada || ''));
-
-    const enfoque = this._tareaEnfoque();
-    if (!enfoque) this.tareaEnfoqueId = null;
-
-    const enfoqueHtml = enfoque ? `
-      <div class="focus-card">
-        <div class="focus-title">${icono('hourglass', 14)}<span>Enfocado en: <b>${escapeHtml(enfoque.nombre)}</b></span></div>
-        ${this._htmlTimer(enfoque)}
-      </div>` : '';
-
-    const pendientesHtml = pendientes.length
-      ? `<div class="task-list">${pendientes.map(t => this._htmlFilaTarea(t)).join('')}</div>`
-      : '<div class="task-empty">No tienes tareas pendientes. Pulsa "Nueva tarea" para añadir una.</div>';
-
-    const completadasHtml = completadas.length ? `
-      <button type="button" class="task-section-toggle" data-accion="ver-completadas" aria-expanded="${this.completadasAbiertas}">
-        <span class="chev-open">${icono('chevronRight', 14)}</span>
-        <span>Completadas</span><span class="count mono">${completadas.length}</span>
-      </button>
-      ${this.completadasAbiertas ? `<div class="task-list">${completadas.map(t => this._htmlFilaTarea(t)).join('')}</div>` : ''}` : '';
-
-    cont.innerHTML = `
-      <div class="habit-header">
-        <div class="habit-title-block">
-          <div class="title-group"><h2>Tareas</h2></div>
-          <p class="habit-desc">Completar una tarea da +10 XP y +10 Sucres (+20 y +20 si es de prioridad alta).</p>
-        </div>
-      </div>
-      ${enfoqueHtml}
-      <div class="task-section-title">Pendientes <span class="count mono">${pendientes.length}</span></div>
-      ${pendientesHtml}
-      ${completadasHtml}
-    `;
-
-    if (enfoque) this._enlazarTimer(enfoque);
-  }
-
-  /** HTML de una fila de tarea (pendiente o completada). */
-  _htmlFilaTarea(t) {
-    const hecha = t.completada;
-    const puedeReabrir = hecha && t.fechaCompletada === hoyStr();
-    const etiquetas = t.etiquetas.map(e => `<span class="tag-pill">#${escapeHtml(e)}</span>`).join('');
-    const chips = [
-      `<span class="meta-chip prio-${t.prioridad}">${icono('flag', 12)}${TEXTO_PRIORIDAD[t.prioridad]}</span>`,
-      t.modoTiempo === 'cuenta' ? `<span class="meta-chip mono">${icono('hourglass', 12)}${t.timerMinutos} min</span>` : '',
-      t.tiempoInvertido > 0 ? `<span class="meta-chip mono">${icono('clock', 12)}${Habito.formatearDuracion(t.tiempoInvertido)}</span>` : '',
-      hecha && t.fechaCompletada ? `<span class="meta-chip">${icono('check', 12)}${this._fechaCorta(t.fechaCompletada)}</span>` : ''
-    ].join('');
-
-    let titulo = 'Completar tarea';
-    if (hecha) titulo = puedeReabrir ? 'Reabrir tarea' : 'Solo puedes reabrir tareas completadas hoy';
-    const nombre = escapeHtml(t.nombre);
-
-    const herramientas = [
-      !hecha && t.modoTiempo === 'cuenta'
-        ? `<button type="button" class="row-btn" data-accion="enfocar" data-id="${t.id}" aria-label="Enfocar ${nombre}" title="Enfocar con temporizador">${icono('hourglass', 15)}</button>` : '',
-      !hecha
-        ? `<button type="button" class="row-btn" data-accion="editar-tarea" data-id="${t.id}" aria-label="Editar ${nombre}" title="Editar">${icono('pencil', 15)}</button>` : '',
-      `<button type="button" class="row-btn danger" data-accion="eliminar-tarea" data-id="${t.id}" aria-label="Eliminar ${nombre}" title="Eliminar">${icono('trash', 15)}</button>`
-    ].join('');
-
-    return `
-      <div class="task-row${hecha ? ' done' : ''}${t.id === this.tareaEnfoqueId && !hecha ? ' focused' : ''}">
-        <button type="button" class="task-check prio-${t.prioridad}${hecha ? ' checked' : ''}${hecha && !puedeReabrir ? ' locked' : ''}"
-          data-accion="toggle-tarea" data-id="${t.id}" aria-label="${hecha ? 'Reabrir' : 'Completar'} tarea: ${nombre}" title="${titulo}">${hecha ? icono('check', 13) : ''}</button>
-        <div class="task-body">
-          <div class="task-name">${nombre}</div>
-          ${t.descripcion ? `<div class="task-desc">${escapeHtml(t.descripcion)}</div>` : ''}
-          <div class="task-meta">${chips}${etiquetas}</div>
-        </div>
-        <div class="task-tools">${herramientas}</div>
-      </div>`;
-  }
-
-  /** Completa o reabre una tarea y conecta la recompensa con ProgresoManager. */
-  _alternarTarea(id) {
-    const t = this.estado.tareas.find(x => x.id === id);
-    if (!t) return;
-
-    if (t.completada) {
-      const r = t.reabrir();
-      if (!r.ok) { this._toast(r.motivo); return; }
-      const g = this.progreso.revertirGanancia(r.recompensa.xp, r.recompensa.sucres);
-      this._toast(this._textoReversion(g, 'Tarea reabierta'));
-    } else {
-      // Si tenía un temporizador en marcha, se detiene y se guarda el tiempo que alcanzó a enfocarse
-      const timer = this.timers.get(t.id);
-      if (timer) {
-        timer.pausar();
-        const s = Math.floor(timer.transcurridoMs / 1000);
-        if (s >= 1) t.sumarTiempo(s);
-        this._descartarTimer(t.id);
-      }
-      const r = t.completar();
-      if (!r.ok) { this._toast(r.motivo); return; }
-      const g = this.progreso.registrarGanancia(r.recompensa.xp, r.recompensa.sucres);
-      this._toast(this._textoGanancia(g));
-    }
-    this._guardar();
-    this.renderTodo();
+    this.bitacora.render();
   }
 
   /** Crea o actualiza una tarea con los datos ya validados por el modal. */
@@ -782,7 +472,7 @@ export class UI {
         t.prioridad = prioridad;
         t.modoTiempo = modoTiempo;
         t.timerMinutos = timerMinutos;
-        this._descartarTimer(t.id);   // el reloj se vuelve a crear con la duración nueva
+        this.timerPanel.descartar(t.id);   // el reloj se vuelve a crear con la duración nueva
       }
     } else {
       this.estado.tareas.push(new Tarea({
@@ -793,323 +483,6 @@ export class UI {
 
     this._guardar();
     this.renderTodo();
-  }
-
-  // =====================================================================
-  // VISTA BÓVEDA
-  // =====================================================================
-  renderBoveda() {
-    const cont = this.$('vaultView');
-    // Si ya estaba pintada, conserva lo que se estaba escribiendo en el formulario
-    const previo = {
-      nombre: (this.$('vaultNameInput') || {}).value || '',
-      costo: (this.$('vaultCostInput') || {}).value || ''
-    };
-
-    const p = this.progreso;
-    const n = p.calcularNivel();
-    const hoy = hoyStr();
-    const hechosHoy = this.estado.habitos.filter(h => h.estaCompletado(hoy)).length;
-    const tareasHechas = this.estado.tareas.filter(t => t.completada).length;
-    const segundos = this.estado.habitos.reduce((s, h) => s + h.tiempoTotal(), 0)
-      + this.estado.tareas.reduce((s, t) => s + t.tiempoInvertido, 0);
-
-    const recompensasHtml = p.recompensas.length
-      ? p.recompensas.map(r => {
-        const falta = r.costoSucres - p.sucres;
-        const alcanza = falta <= 0;
-        return `
-          <div class="reward-row">
-            <div class="reward-info">
-              <span class="reward-name">${escapeHtml(r.nombre)}</span>
-              <span class="reward-cost mono">${r.costoSucres} Sucres</span>
-            </div>
-            <button type="button" class="redeem-btn" data-accion="canjear" data-id="${r.id}" ${alcanza ? '' : 'disabled'}
-              title="${alcanza ? 'Canjear' : `Te faltan ${falta} Sucres`}">Canjear</button>
-            <button type="button" class="row-btn danger" data-accion="borrar-recompensa" data-id="${r.id}"
-              aria-label="Eliminar ${escapeHtml(r.nombre)}" title="Eliminar recompensa">${icono('trash', 15)}</button>
-          </div>`;
-      }).join('')
-      : '<div class="task-empty">Aún no tienes recompensas. Crea la primera: algo que quieras darte cuando lo merezcas.</div>';
-
-    const canjes = p.historialCanjes.slice(-CANJES_VISIBLES).reverse();
-    const historialHtml = canjes.length
-      ? `<div class="history-list">${canjes.map(c => `
-          <div class="history-row">
-            <span>${escapeHtml(c.nombre)}</span>
-            <span class="mono">${c.fecha ? this._fechaCorta(c.fecha.slice(0, 10)) + ' · ' : ''}−${c.costoSucres} Sucres</span>
-          </div>`).join('')}</div>`
-      : '<div class="task-empty">Todavía no has canjeado nada.</div>';
-
-    cont.innerHTML = `
-      <div class="panel">
-        <div class="vault-top">
-          <div class="vault-level">
-            <div class="vault-eyebrow">Nivel</div>
-            <div class="vault-level-num mono">${n.nivel}</div>
-          </div>
-          <div class="vault-xp">
-            <div class="rank-bar"><div class="rank-bar-fill" style="width:${n.porcentaje}%"></div></div>
-            <div class="rank-text mono">${n.xpEnNivel} / ${n.xpParaSiguiente} XP · faltan ${n.faltan} XP para el nivel ${n.nivel + 1}</div>
-          </div>
-          <div class="vault-balance">
-            <div class="vault-eyebrow">Saldo</div>
-            <div class="vault-balance-num mono">${p.sucres}</div>
-            <div class="vault-eyebrow" style="margin-top:4px;">Sucres</div>
-          </div>
-        </div>
-        <div class="stats-grid">
-          <div class="stat-card primary"><div class="stat-value">${hechosHoy}/${this.estado.habitos.length}</div><div class="stat-label">Hábitos completados hoy</div></div>
-          <div class="stat-card"><div class="stat-value">${tareasHechas}</div><div class="stat-label">Tareas completadas</div></div>
-          <div class="stat-card"><div class="stat-value small">${Habito.formatearDuracion(segundos)}</div><div class="stat-label">Tiempo enfocado</div></div>
-          <div class="stat-card"><div class="stat-value">${p.xp}</div><div class="stat-label">XP total</div></div>
-        </div>
-      </div>
-
-      <div class="panel">
-        <h3 class="section-title">Recompensas</h3>
-        <p class="section-sub">Define lo que quieres darte y cuánto cuesta en Sucres.</p>
-        <div class="reward-form">
-          <input class="field-input" id="vaultNameInput" type="text" maxlength="40" autocomplete="off" placeholder="Ej. Una salida a comer">
-          <input class="field-input mono" id="vaultCostInput" type="number" min="1" max="99999" placeholder="Sucres">
-          <button type="button" class="solid-btn" data-accion="crear-recompensa">Crear</button>
-        </div>
-        <div class="form-error" id="vaultFormError" role="alert"></div>
-        <div class="reward-list">${recompensasHtml}</div>
-      </div>
-
-      <div class="panel">
-        <h3 class="section-title">Historial de canjes</h3>
-        ${historialHtml}
-      </div>
-    `;
-
-    this.$('vaultNameInput').value = previo.nombre;
-    this.$('vaultCostInput').value = previo.costo;
-  }
-
-  _crearRecompensa() {
-    const r = this.progreso.agregarRecompensa(this.$('vaultNameInput').value, this.$('vaultCostInput').value);
-    if (!r.ok) { this.$('vaultFormError').textContent = r.motivo; return; }
-    // Se limpian los campos antes de repintar (renderBoveda conserva lo escrito)
-    this.$('vaultNameInput').value = '';
-    this.$('vaultCostInput').value = '';
-    this._guardar();
-    this.renderTodo();
-    this._toast(`Recompensa creada: ${r.recompensa.nombre}`);
-  }
-
-  _canjear(id) {
-    const r = this.progreso.canjearRecompensa(id);
-    if (!r.ok) { this._toast(r.motivo); return; }
-    this._guardar();
-    this.renderTodo();
-    this._toast(`Canjeaste: ${r.canje.nombre} · −${r.canje.costoSucres} Sucres`);
-  }
-
-  _borrarRecompensa(id) {
-    if (this.progreso.eliminarRecompensa(id)) {
-      this._guardar();
-      this.renderTodo();
-    }
-  }
-
-  // =====================================================================
-  // Relojes: cuenta regresiva y cronómetro libre (hábitos y tareas)
-  // =====================================================================
-
-  /** Obtiene (o crea) el Timer de un hábito o tarea según su modo de tiempo. */
-  _obtenerTimer(actividad) {
-    let t = this.timers.get(actividad.id);
-    if (!t) {
-      t = new Timer(actividad.timerMinutos, {
-        ascendente: actividad.modoTiempo === 'cronometro',
-        onTick: () => this._pintarTimer(actividad.id),
-        onFin: () => this._finTimer(actividad.id)
-      });
-      this.timers.set(actividad.id, t);
-    }
-    return t;
-  }
-
-  /** Detiene y olvida el Timer (al eliminar, cambiar el modo, completar o restaurar un respaldo). */
-  _descartarTimer(id) {
-    const t = this.timers.get(id);
-    if (t) { t.pausar(); this.timers.delete(id); }
-  }
-
-  /** Hábito o tarea cuyo panel de reloj está visible ahora mismo. */
-  _actividadEnPantalla() {
-    if (this.vista === 'bitacora') return this.habitoSeleccionado();
-    if (this.vista === 'tareas') return this._tareaEnfoque();
-    return null;
-  }
-
-  /** HTML de la etiqueta del panel según el modo y el estado del reloj. */
-  _etiquetaTimer(actividad, t) {
-    if (actividad.modoTiempo === 'cronometro') {
-      return `${icono('stopwatch', 15)}<span>Cronómetro libre · tiempo invertido</span>`;
-    }
-    if (t.restanteMs === 0) {
-      const que = actividad instanceof Tarea ? 'tarea completada' : 'hoy quedó marcado';
-      return `${icono('check', 15)}<span>Sesión completada · ${que}</span>`;
-    }
-    return `${icono('hourglass', 15)}<span>Enfoque · ${actividad.timerMinutos} min</span>`;
-  }
-
-  /** Texto del botón principal según el estado del reloj. */
-  _textoBotonTimer(t) {
-    if (t.corriendo) return 'Pausar';
-    if (t.conProgreso) return 'Continuar';
-    return 'Iniciar';
-  }
-
-  /** Línea pequeña con el tiempo acumulado. */
-  _resumenTiempo(actividad) {
-    const esHabito = actividad instanceof Habito;
-    const total = esHabito ? actividad.tiempoTotal() : actividad.tiempoInvertido;
-    if (total <= 0) return 'Sin tiempo registrado aún';
-    if (!esHabito) return `Total ${Habito.formatearDuracion(total)}`;
-    const hoy = actividad.obtenerTiempo(hoyStr());
-    return `Hoy ${Habito.formatearDuracion(hoy)} · Total ${Habito.formatearDuracion(total)}`;
-  }
-
-  /** HTML del panel del reloj. No existe en modo privado ni en actividades de "check simple". */
-  _htmlTimer(actividad) {
-    if (this.esPrivado || actividad.modoTiempo === 'check') return '';
-    const t = this._obtenerTimer(actividad);
-    const esCrono = actividad.modoTiempo === 'cronometro';
-    return `
-      <div class="timer-panel${t.corriendo ? ' running' : ''}" id="timerPanel">
-        <div>
-          <div class="timer-label" id="timerLabel">${this._etiquetaTimer(actividad, t)}</div>
-          <div class="timer-display" id="timerDisplay">${t.formato()}</div>
-          <div class="timer-resumen mono" id="timerResumen">${this._resumenTiempo(actividad)}</div>
-        </div>
-        <div class="timer-actions">
-          <button type="button" class="timer-btn primary" id="timerStart">${this._textoBotonTimer(t)}</button>
-          ${esCrono ? `<button type="button" class="timer-btn" id="timerSave" ${t.transcurridoMs < 1000 ? 'disabled' : ''}>Guardar tiempo</button>` : ''}
-          <button type="button" class="timer-btn" id="timerReset">Reiniciar</button>
-        </div>
-      </div>`;
-  }
-
-  /** Conecta los botones del panel del reloj (se llama tras pintar el panel). */
-  _enlazarTimer(actividad) {
-    if (!this.$('timerPanel')) return;   // esta actividad no tiene reloj
-    const t = this._obtenerTimer(actividad);
-    this.$('timerStart').addEventListener('click', () => {
-      this._prepararAudio();   // el navegador solo permite sonido tras un clic: lo desbloqueamos aquí
-      if (t.corriendo) t.pausar(); else t.iniciar();
-    });
-    this.$('timerReset').addEventListener('click', () => t.reiniciar());
-    const guardar = this.$('timerSave');
-    if (guardar) guardar.addEventListener('click', () => this._guardarCronometro(actividad));
-  }
-
-  /** Actualiza solo los números y botones (sin redibujar todo el panel). */
-  _pintarTimer(id) {
-    const a = this._actividadEnPantalla();
-    if (!a || a.id !== id || !this.$('timerPanel')) return;   // ese reloj no está en pantalla: nada que pintar
-    const t = this.timers.get(id);
-    if (!t) return;
-
-    this.$('timerDisplay').textContent = t.formato();
-    const etiqueta = this._etiquetaTimer(a, t);
-    const elEtiqueta = this.$('timerLabel');
-    if (elEtiqueta.dataset.html !== etiqueta) {     // solo se redibuja si cambió, para no repintar el SVG en cada tick
-      elEtiqueta.innerHTML = etiqueta;
-      elEtiqueta.dataset.html = etiqueta;
-    }
-    this.$('timerStart').textContent = this._textoBotonTimer(t);
-    this.$('timerPanel').classList.toggle('running', t.corriendo);
-    const guardar = this.$('timerSave');
-    if (guardar) guardar.disabled = t.transcurridoMs < 1000;
-  }
-
-  /** Suma el tiempo de una sesión al hábito (por día) o a la tarea (total). */
-  _registrarSesion(actividad, segundos) {
-    if (actividad instanceof Habito) actividad.registrarTiempo(hoyStr(), segundos);
-    else actividad.sumarTiempo(segundos);
-  }
-
-  /**
-   * Callback de la cuenta regresiva al llegar a 00:00: avisa con sonido, registra el tiempo,
-   * completa el hábito (hoy) o la tarea y suma la ganancia en ProgresoManager.
-   * Si hoy ya estaba completado, solo se registra el tiempo (no se paga dos veces).
-   */
-  _finTimer(id) {
-    const actividad = this.estado.habitos.find(x => x.id === id) || this.estado.tareas.find(x => x.id === id);
-    if (!actividad) return;
-    this._sonarAviso();
-    this._registrarSesion(actividad, actividad.timerMinutos * 60);
-
-    const r = actividad.completar();
-    if (r.ok) {
-      const g = this.progreso.registrarGanancia(r.recompensa.xp, r.recompensa.sucres);
-      this._toast(this._textoGanancia(g));
-    }
-    if (actividad instanceof Tarea) this.timers.delete(id);   // la tarea ya está hecha: el reloj no se reutiliza
-    this._guardar();
-    this.renderTodo();   // actualiza racha, rango, anillo del día, mapa de calor, contadores y saldo
-  }
-
-  /** Cronómetro libre: guarda el tiempo transcurrido, marca hoy (con recompensa) y reinicia el reloj. */
-  _guardarCronometro(habito) {
-    const t = this.timers.get(habito.id);
-    if (!t) return;
-    t.pausar();
-    const segundos = Math.floor(t.transcurridoMs / 1000);
-    if (segundos < 1) return;
-    this._registrarSesion(habito, segundos);
-
-    const r = habito.completar();
-    if (r.ok) {
-      const g = this.progreso.registrarGanancia(r.recompensa.xp, r.recompensa.sucres);
-      this._toast(this._textoGanancia(g));
-    }
-    t.reiniciar();
-    this._guardar();
-    this.renderTodo();
-  }
-
-  // ---------- Aviso sonoro (Web Audio API, sin archivos externos) ----------
-
-  /** Crea (una sola vez) y despierta el contexto de audio. Devuelve null si el navegador no lo soporta. */
-  _prepararAudio() {
-    try {
-      if (!this.audioCtx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return null;
-        this.audioCtx = new AC();
-      }
-      if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
-      return this.audioCtx;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  /** Acorde suave de 3 notas ascendentes (Mi, Sol, Do agudo). */
-  _sonarAviso() {
-    const ctx = this._prepararAudio();
-    if (!ctx) return;
-    const notas = [659.25, 783.99, 1046.5];   // frecuencias en Hz
-    notas.forEach((frecuencia, i) => {
-      const inicio = ctx.currentTime + i * 0.28;
-      const osc = ctx.createOscillator();
-      const ganancia = ctx.createGain();
-      osc.type = 'sine';                       // onda suave, nada estridente
-      osc.frequency.value = frecuencia;
-      // Volumen: sube rápido y se apaga despacio para que suene como campanita
-      ganancia.gain.setValueAtTime(0.0001, inicio);
-      ganancia.gain.exponentialRampToValueAtTime(0.18, inicio + 0.03);
-      ganancia.gain.exponentialRampToValueAtTime(0.0001, inicio + 0.9);
-      osc.connect(ganancia);
-      ganancia.connect(ctx.destination);
-      osc.start(inicio);
-      osc.stop(inicio + 1);
-    });
   }
 
   // =====================================================================
@@ -1147,9 +520,9 @@ export class UI {
   /** Reemplaza todos los datos por los de un respaldo ya validado. */
   _restaurarEstado(nuevoEstado) {
     this.estado = nuevoEstado;
-    [...this.timers.keys()].forEach(id => this._descartarTimer(id));   // los datos cambiaron: relojes limpios
-    this.rangoPrevio.clear();
-    this.tareaEnfoqueId = null;
+    this.timerPanel.descartarTodos();   // los datos cambiaron: relojes limpios
+    this.bitacora.reiniciar();
+    this.tareas.reiniciar();
     this._guardar();
     this.renderTodo();
   }
@@ -1231,47 +604,8 @@ export class UI {
     // --- Botón principal (+): hábito, tarea o recompensa según la pestaña ---
     on('addBtn', 'click', () => this._accionCrear());
 
-    // --- Vista Tareas (el contenido se repinta, por eso se usa un solo listener en el contenedor) ---
-    this.$('tasksView').addEventListener('click', (e) => {
-      const el = e.target.closest('[data-accion]');
-      if (!el) return;
-      const id = el.dataset.id;
-      switch (el.dataset.accion) {
-        case 'toggle-tarea': this._alternarTarea(id); break;
-        case 'enfocar':
-          this.tareaEnfoqueId = this.tareaEnfoqueId === id ? null : id;   // clic otra vez = dejar de enfocar
-          this.renderTareas();
-          break;
-        case 'editar-tarea': {
-          const t = this.estado.tareas.find(x => x.id === id);
-          if (t) this.modales.abrirTarea(t);
-          break;
-        }
-        case 'eliminar-tarea': {
-          const t = this.estado.tareas.find(x => x.id === id);
-          if (t) this.modales.abrirEliminar(t, 'tarea');
-          break;
-        }
-        case 'ver-completadas':
-          this.completadasAbiertas = !this.completadasAbiertas;
-          this.renderTareas();
-          break;
-      }
-    });
-
-    // --- Vista Bóveda ---
-    this.$('vaultView').addEventListener('click', (e) => {
-      const el = e.target.closest('[data-accion]');
-      if (!el) return;
-      if (el.dataset.accion === 'crear-recompensa') this._crearRecompensa();
-      else if (el.dataset.accion === 'canjear') this._canjear(el.dataset.id);
-      else if (el.dataset.accion === 'borrar-recompensa') this._borrarRecompensa(el.dataset.id);
-    });
-    this.$('vaultView').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && (e.target.id === 'vaultNameInput' || e.target.id === 'vaultCostInput')) {
-        e.preventDefault();
-        this._crearRecompensa();
-      }
-    });
+    // --- Vistas: Tareas y Bóveda enlazan sus propios eventos ---
+    this.tareas.enlazarEventos();
+    this.boveda.enlazarEventos();
   }
 }
