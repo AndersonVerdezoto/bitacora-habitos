@@ -1,26 +1,22 @@
 // js/UI.js
-// Solo se encarga de pintar el DOM, abrir/cerrar modales, el tema y los eventos del usuario.
+// Se encarga de pintar el DOM, el tema y los eventos del usuario. Los modales viven en ui/ModalManager.js
+// y los iconos SVG en ui/Icons.js; aquí solo se aplican los cambios que los modales le piden.
 // No guarda datos por sí misma: le pide al storage (inyectado desde main.js) que lo haga.
 // v2.1: la economía (XP, niveles, Sucres) vive en ProgresoManager; aquí solo se muestra y se conecta.
 
 import { Habito, hoyStr, formatearFecha } from './Habito.js';
 import { Tarea } from './Tarea.js';
 import { Timer } from './Timer.js';
+import { icono } from './ui/Icons.js';
+import { ModalManager } from './ui/ModalManager.js';
+import { escapeHtml, MESES, MESES_COMPLETOS } from './ui/Utils.js';
 
 // =====================================================================
 // Constantes
 // =====================================================================
 const VERSION_APP = '2.1.0';
 const PALETA = ['#5D9C8C', '#D9A441', '#C1573F', '#7B8FC9', '#B06BA8', '#6FA85D', '#D48A3E'];
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const MESES_COMPLETOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-const PIN = '2006';
 const CIRC_ANILLO = 2 * Math.PI * 16;
-const MINUTOS_RAPIDOS = [15, 25, 45, 60];   // chips de la cuenta regresiva
-const MINUTOS_MAX = 600;
-const MINUTOS_POR_DEFECTO = 25;
-const MAX_ETIQUETAS = 8;
-const MAX_LARGO_ETIQUETA = 20;
 const ANCHO_MOVIL = 760;                    // px: por debajo, la barra lateral es un panel superpuesto
 const CANJES_VISIBLES = 10;                 // últimos canjes que muestra la Bóveda
 const TEXTO_PRIORIDAD = { baja: 'Baja', media: 'Media', alta: 'Alta' };
@@ -39,135 +35,6 @@ const FRASES = [
   'Esta casilla la marcas solo para ti. Eso la hace más real que cualquier otra cosa.'
 ];
 
-/** Historial de versiones que se muestra en el modal "Registro de cambios". */
-const CHANGELOG = [
-  {
-    version: 'v2.1.0', titulo: 'Progresión, Tareas y Bóveda',
-    cambios: [
-      'Sistema de progresión: XP, niveles y la moneda "Sucre". Hábito: +15 XP y +15 Sucres; tarea: +10 y +10 (+20 y +20 si es prioridad alta).',
-      'Candado estricto de fechas: solo se puede marcar o desmarcar el día de hoy. Las notas se pueden escribir en cualquier día (clic derecho).',
-      'Pestañas Bitácora, Tareas y Bóveda en la barra lateral, con contador de pendientes y saldo de Sucres.',
-      'Tareas puntuales con prioridad, etiquetas y temporizador de enfoque opcional; se completan solas al llegar a 00:00.',
-      'Bóveda: crea tus propias recompensas, canjéalas con Sucres y revisa tu historial de canjes.',
-      'Nivel, barra de XP y saldo visibles en el menú del perfil.',
-      'Si desmarcas hoy (o reabres una tarea de hoy) se revierte la ganancia, así no se puede farmear.',
-      'Arquitectura: herencia (Actividad → Habito y Tarea) y nuevo ProgresoManager.'
-    ]
-  },
-  {
-    version: 'v2.0.0', titulo: 'Rediseño estilo Todoist',
-    cambios: [
-      'Barra lateral colapsable con menú de perfil, lista de hábitos y botón "Añadir hábito".',
-      'Pantalla de inicio (splash) con el icono de la libreta.',
-      'Modal de creación y edición: descripción, etiquetas rápidas y modo de seguimiento de tiempo.',
-      'Cronómetro libre para medir el tiempo invertido en cada día.',
-      'Barra de progreso hacia el siguiente rango, con animación al subir de nivel.',
-      'Iconos SVG de trazo fino en lugar de emojis en todos los controles.',
-      'Corrección: el tema oscuro ahora se aplica desde el primer arranque.'
-    ]
-  },
-  {
-    version: 'v1.4.0', titulo: 'Temporizador de enfoque',
-    cambios: [
-      'Cuenta regresiva opcional por hábito; al llegar a 00:00 marca el día y suena un acorde.',
-      'Se puede editar o quitar sin perder la racha ni el historial.'
-    ]
-  },
-  {
-    version: 'v1.3.0', titulo: 'Arquitectura modular',
-    cambios: [
-      'Código reorganizado en clases con ES Modules (Habito, StorageManager, UI, Timer).',
-      'Ejecución como app de escritorio en Fedora con servidor local y ventana dedicada.'
-    ]
-  },
-  {
-    version: 'v1.2.0', titulo: 'Perfil y respaldo',
-    cambios: [
-      'Perfil con nombre y estado personalizado, en estética Discord Dark.',
-      'Exportar e importar respaldo como texto JSON.',
-      'Rangos tácticos según la racha actual (Inicio → Maestría).'
-    ]
-  },
-  {
-    version: 'v1.1.0', titulo: 'Modo privado',
-    cambios: [
-      'Apartado reservado con PIN, con su propio registro y paleta.',
-      'Notas por día y apoyo rápido ante un impulso.'
-    ]
-  },
-  {
-    version: 'v1.0.0', titulo: 'Primera versión',
-    cambios: [
-      'Mapa de calor anual, rachas y estadísticas por hábito.',
-      'Tema claro y oscuro, y guardado automático en el navegador.'
-    ]
-  }
-];
-
-// =====================================================================
-// Iconos SVG minimalistas de trazo fino (stroke="currentColor")
-// =====================================================================
-const ICONOS = {
-  // Interfaz
-  sidebar: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
-  chevronDown: '<path d="m6 9 6 6 6-6"/>',
-  chevronRight: '<path d="m9 6 6 6-6 6"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
-  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
-  download: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
-  upload: '<path d="M12 16V5M7 9l5-5 5 5M5 20h14"/>',
-  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
-  lifebuoy: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="m5.6 5.6 3.9 3.9M14.5 14.5l3.9 3.9M18.4 5.6l-3.9 3.9M9.5 14.5l-3.9 3.9"/>',
-  arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>',
-  arrowDown: '<path d="M12 5v14M6 13l6 6 6-6"/>',
-  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
-  pencil: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
-  note: '<path d="M5 4h14v12l-5 5H5V4Z"/><path d="M14 21v-5h5"/>',
-  shield: '<path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3Z"/>',
-  book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
-  // Pestañas y economía (v2.1)
-  listCheck: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.5 6 1.3 1.3L7 5M3.5 12l1.3 1.3L7 11M3.5 18l1.3 1.3L7 17"/>',
-  vault: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5v1.2M12 14.3v1.2M8.5 12h1.2M14.3 12h1.2"/>',
-  coin: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M9.8 10c0-1 1-1.6 2.2-1.6s2.2.6 2.2 1.6-1 1.3-2.2 1.6-2.2.6-2.2 1.6 1 1.6 2.2 1.6 2.2-.6 2.2-1.6"/>',
-  flag: '<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>',
-  // Reloj
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  hourglass: '<path d="M6 3h12M6 21h12M7 3v4l5 5-5 5v4M17 3v4l-5 5 5 5v4"/>',
-  stopwatch: '<circle cx="12" cy="13" r="8"/><path d="M12 13V9M10 2h4M12 2v3"/>',
-  // Momento del día (saludo)
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-  sunset: '<path d="M17 18a5 5 0 0 0-10 0"/><path d="M12 9v2M4.2 11.2l1.4 1.4M1 18h2M21 18h2M18.4 12.6l1.4-1.4M2 22h20"/>',
-  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/>',
-  // Racha y rangos (las claves coinciden con "icono" en Habito.js)
-  flame: '<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 .3 1.5 1 2 2 2-.5-3 0-5 1-8Z"/>',
-  sinrango: '<circle cx="12" cy="12" r="7" stroke-dasharray="2 3"/>',
-  inicio: '<rect x="8" y="8" width="8" height="8" rx="1.5"/>',
-  impulso: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
-  constancia: '<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 .3 1.5 1 2 2 2-.5-3 0-5 1-8Z"/>',
-  consolidado: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".5"/>',
-  disciplina: '<path d="M13 3 5 13h6l-1 8 8-10h-6l1-8Z"/>',
-  dominio: '<path d="M12 3 21 12 12 21 3 12 12 3Z"/>',
-  maestria: '<path d="M12 3 14.5 9.5 21 12 14.5 14.5 12 21 9.5 14.5 3 12 9.5 9.5 12 3Z"/>'
-};
-
-/** Devuelve el SVG (como texto) de un icono. Hereda el color del texto con currentColor. */
-function icono(nombre, tam = 18) {
-  return `<svg class="icono" viewBox="0 0 24 24" width="${tam}" height="${tam}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[nombre] || ''}</svg>`;
-}
-
-/** Escapa texto para insertarlo de forma segura en HTML. */
-function escapeHtml(texto) {
-  const div = document.createElement('div');
-  div.textContent = texto;
-  return div.innerHTML;
-}
-
-/** Escapa texto para usarlo dentro de una expresión regular. */
-function escapeRegExp(texto) {
-  return texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 export class UI {
   /**
    * @param {object} estado     Estado de la app (lo crea StorageManager.cargar()).
@@ -184,21 +51,28 @@ export class UI {
     this.vista = 'bitacora';   // 'bitacora' | 'tareas' | 'boveda'
     this.modo = 'normal';      // 'normal' | 'private'
     this.fraseIdx = 0;
-    this.borrarId = null;      // hábito o tarea pendiente de eliminar
-    this.borrarTipo = 'habito';   // 'habito' | 'tarea'
-    this.diaCtx = { id: null, fecha: null };  // día abierto en el modal de detalle
     this.fechaRender = hoyStr();              // para detectar el cambio de día (medianoche)
 
-    // --- Modal de crear / editar hábito ---
-    this.habitoEditId = null;  // null = creando uno nuevo
-    this.modoNuevo = 'check';  // 'check' | 'cuenta' | 'cronometro'
-    this.minutosNuevo = MINUTOS_POR_DEFECTO;
-
-    // --- Modal de crear / editar tarea ---
-    this.tareaEditId = null;
-    this.prioNueva = 'media';
-    this.modoTarea = 'check';  // 'check' | 'cuenta'
-    this.minutosTarea = MINUTOS_POR_DEFECTO;
+    // --- Modales (js/ui/ModalManager.js) ---
+    // Reciben lo que necesitan por inyección; los datos se cambian aquí, en los métodos "_aplicar...".
+    this.modales = new ModalManager({
+      storage,
+      getEstado: () => this.estado,          // función: el estado se reemplaza al importar un respaldo
+      getLista: () => this.lista,
+      esPrivado: () => this.esPrivado,
+      getHabitoSeleccionado: () => this.habitoSeleccionado(),
+      acciones: {
+        cerrarMenuPerfil: () => this._alternarMenuPerfil(false),
+        alGuardarHabito: (datos, editId) => this._aplicarHabito(datos, editId),
+        alGuardarTarea: (datos, editId) => this._aplicarTarea(datos, editId),
+        alEliminar: (id, tipo) => this._eliminarItem(id, tipo),
+        alAlternarHoy: (habito) => this._alternarHoy(habito),
+        alGuardarNota: (habito, fecha, texto) => this._guardarNotaDia(habito, fecha, texto),
+        alGuardarPerfil: (perfil) => this._aplicarPerfil(perfil),
+        alEntrarModoPrivado: () => this._entrarModoPrivado(),
+        alRestaurar: (nuevoEstado) => this._restaurarEstado(nuevoEstado)
+      }
+    });
 
     // --- Vista Tareas ---
     this.tareaEnfoqueId = null;          // tarea cuyo temporizador se muestra arriba
@@ -365,9 +239,9 @@ export class UI {
   /** Botón principal "+": crea hábito, tarea o enfoca el formulario de recompensas. */
   _accionCrear() {
     if (this.esPrivado || this.vista === 'bitacora') {
-      this._abrirModalHabito();
+      this.modales.abrirHabito();
     } else if (this.vista === 'tareas') {
-      this._abrirModalTarea();
+      this.modales.abrirTarea();
     } else {
       if (this._esMovil()) this._fijarSidebar('collapsed', false);
       const campo = this.$('vaultNameInput');
@@ -509,7 +383,7 @@ export class UI {
         if (boton.disabled) return;
         if (boton.dataset.accion === 'subir') this._moverHabito(i, -1);
         else if (boton.dataset.accion === 'bajar') this._moverHabito(i, 1);
-        else if (boton.dataset.accion === 'eliminar') this._abrirModalEliminar(h, 'habito');
+        else if (boton.dataset.accion === 'eliminar') this.modales.abrirEliminar(h, 'habito');
       });
       fila.addEventListener('keydown', (e) => {
         if (e.target === fila && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); seleccionar(); }
@@ -662,8 +536,8 @@ export class UI {
     `;
 
     // Botones de la cabecera del hábito
-    this.$('editHabitBtn').addEventListener('click', () => this._abrirModalHabito(habito));
-    this.$('noteTodayBtn').addEventListener('click', () => this._abrirModalDia(habito, hoyS));
+    this.$('editHabitBtn').addEventListener('click', () => this.modales.abrirHabito(habito));
+    this.$('noteTodayBtn').addEventListener('click', () => this.modales.abrirDia(habito, hoyS));
 
     // Celdas:
     //  - Modo normal: clic en HOY marca/desmarca (con recompensa); otros días solo avisan del candado.
@@ -672,14 +546,14 @@ export class UI {
     panel.querySelectorAll('.cell[data-date]').forEach(celda => {
       const fecha = celda.dataset.date;
       const accion = () => {
-        if (this.esPrivado) this._abrirModalDia(habito, fecha);
+        if (this.esPrivado) this.modales.abrirDia(habito, fecha);
         else if (fecha === hoyStr()) this._alternarHoy(habito);
         else this._toast('Solo puedes marcar el día de hoy · clic derecho para añadir una nota');
       };
       celda.addEventListener('click', accion);
       celda.addEventListener('contextmenu', (e) => {
         e.preventDefault();
-        this._abrirModalDia(habito, fecha);
+        this.modales.abrirDia(habito, fecha);
       });
       if (celda.getAttribute('role') === 'button') {
         celda.addEventListener('keydown', (e) => {
@@ -713,106 +587,16 @@ export class UI {
   }
 
   // =====================================================================
-  // Modal: crear / editar hábito
+  // Cambios que piden los modales (los formularios viven en ModalManager)
   // =====================================================================
-  _abrirModalHabito(habito = null) {
-    this._alternarMenuPerfil(false);
-    this.habitoEditId = habito ? habito.id : null;
-    const privado = this.esPrivado;
 
-    this.$('habitModalTitle').textContent = habito
-      ? (privado ? 'Editar registro' : 'Editar hábito')
-      : (privado ? 'Nueva adicción' : 'Nuevo hábito');
-    this.$('habitSave').textContent = habito ? 'Guardar cambios' : (privado ? 'Crear registro' : 'Crear hábito');
-    this.$('habitNameInput').placeholder = privado ? 'Ej. Pornografía' : 'Ej. Rutina de ejercicio';
+  /** Crea o actualiza un hábito con los datos ya validados por el modal. */
+  _aplicarHabito(datos, editId) {
+    const { nombre, emoji, descripcion, etiquetas, modoTiempo, timerMinutos } = datos;
 
-    // Campos de texto
-    this.$('habitNameInput').value = habito ? ((habito.emoji ? habito.emoji + ' ' : '') + habito.nombre) : '';
-    this.$('habitDescInput').value = habito ? habito.descripcion : '';
-    this.$('habitTagsInput').value = habito ? habito.etiquetas.join(', ') : '';
-    this.$('habitFormError').textContent = '';
-
-    // El seguimiento de tiempo solo existe en modo normal
-    this.$('habitModeSection').hidden = privado;
-    const minutos = habito && habito.timerMinutos > 0 ? habito.timerMinutos : MINUTOS_POR_DEFECTO;
-    this._elegirMinutos(minutos);
-    this.$('habitCustomMin').value = MINUTOS_RAPIDOS.includes(minutos) ? '' : minutos;
-    this._elegirModo(habito && !privado ? habito.modoTiempo : 'check');
-
-    this.$('habitModalBackdrop').hidden = false;
-    setTimeout(() => this.$('habitNameInput').focus(), 50);
-  }
-
-  _cerrarModalHabito() {
-    this.$('habitModalBackdrop').hidden = true;
-    this.habitoEditId = null;
-  }
-
-  /** Selecciona uno de los 3 modos de tiempo y muestra/oculta la duración de la cuenta regresiva. */
-  _elegirModo(modo) {
-    this.modoNuevo = modo;
-    this.$('modeGrid').querySelectorAll('.mode-card').forEach(c => {
-      c.setAttribute('aria-checked', String(c.dataset.modo === modo));
-    });
-    this.$('countdownBox').hidden = modo !== 'cuenta';
-  }
-
-  /** Marca el chip de minutos que coincide y (si no viene del campo "otro") limpia ese campo. */
-  _pintarChips(idChips, idInput, minutos, desdeInput) {
-    this.$(idChips).querySelectorAll('.timer-chip').forEach(c => {
-      c.classList.toggle('active', Number(c.dataset.min) === minutos);
-    });
-    if (!desdeInput) this.$(idInput).value = '';
-  }
-
-  /** Guarda los minutos elegidos para el hábito y marca el chip correspondiente. */
-  _elegirMinutos(min, desdeInput = false) {
-    this.minutosNuevo = Math.min(MINUTOS_MAX, Math.max(0, min || 0));
-    this._pintarChips('habitChips', 'habitCustomMin', this.minutosNuevo, desdeInput);
-  }
-
-  /** Separa un emoji inicial del nombre ("💧 Tomar agua" -> emoji "💧", nombre "Tomar agua"). */
-  _separarEmoji(textoCrudo) {
-    const texto = textoCrudo.trim();
-    const m = texto.match(/^(\p{Extended_Pictographic}\uFE0F?)\s*(.*)$/u);
-    if (m && m[2]) return { emoji: m[1], nombre: m[2] };
-    return { emoji: '', nombre: texto };
-  }
-
-  /** "Casa, Gym; #Caminata" -> ['Casa', 'Gym', 'Caminata'] (sin repetidas, con límites). */
-  _parsearEtiquetas(texto) {
-    const vistas = new Set();
-    const resultado = [];
-    texto.split(/[,;]/).forEach(parte => {
-      const limpia = parte.trim().replace(/^#+/, '').replace(/\s+/g, ' ').slice(0, MAX_LARGO_ETIQUETA).trim();
-      const clave = limpia.toLowerCase();
-      if (limpia && !vistas.has(clave) && resultado.length < MAX_ETIQUETAS) {
-        vistas.add(clave);
-        resultado.push(limpia);
-      }
-    });
-    return resultado;
-  }
-
-  /** Valida el formulario y crea o actualiza el hábito. */
-  _guardarModalHabito() {
-    const error = (msg) => { this.$('habitFormError').textContent = msg; };
-    const crudo = this.$('habitNameInput').value.trim();
-    if (!crudo) { error('Escribe un nombre para continuar.'); this.$('habitNameInput').focus(); return; }
-
-    const { emoji, nombre } = this._separarEmoji(crudo);
-    const descripcion = this.$('habitDescInput').value.trim();
-    const etiquetas = this._parsearEtiquetas(this.$('habitTagsInput').value);
-    const modoTiempo = this.esPrivado ? 'check' : this.modoNuevo;
-    if (modoTiempo === 'cuenta' && this.minutosNuevo < 1) {
-      error('Elige cuántos minutos dura el enfoque.');
-      return;
-    }
-    const timerMinutos = modoTiempo === 'cuenta' ? this.minutosNuevo : 0;
-
-    if (this.habitoEditId) {
+    if (editId) {
       // --- Edición: no se tocan completions, notas ni tiempos registrados ---
-      const h = this.lista.find(x => x.id === this.habitoEditId);
+      const h = this.lista.find(x => x.id === editId);
       if (h) {
         h.nombre = nombre;
         h.emoji = emoji;
@@ -834,31 +618,13 @@ export class UI {
     }
 
     this._guardar();
-    this._cerrarModalHabito();
     this.renderTodo();
   }
 
-  // =====================================================================
-  // Modales: eliminar (hábito, adicción o tarea)
-  // =====================================================================
-  _abrirModalEliminar(item, tipo = 'habito') {
-    this.borrarId = item.id;
-    this.borrarTipo = tipo;
-    this.$('modalText').textContent = tipo === 'tarea'
-      ? `¿Estás seguro de eliminar la tarea "${item.nombre}"?`
-      : `¿Estás seguro de eliminar "${item.nombre}"? Se perderá su historial.`;
-    this.$('modalBackdrop').hidden = false;
-  }
-  _cerrarModalEliminar() {
-    this.borrarId = null;
-    this.borrarTipo = 'habito';
-    this.$('modalBackdrop').hidden = true;
-  }
-  _confirmarEliminar() {
-    if (!this.borrarId) return;
-    const id = this.borrarId;
+  /** Elimina un hábito, adicción o tarea (el modal ya pidió la confirmación). */
+  _eliminarItem(id, tipo) {
     this._descartarTimer(id);   // detiene su reloj si estaba corriendo
-    if (this.borrarTipo === 'tarea') {
+    if (tipo === 'tarea') {
       this.estado.tareas = this.estado.tareas.filter(t => t.id !== id);
       if (this.tareaEnfoqueId === id) this.tareaEnfoqueId = null;
     } else {
@@ -869,90 +635,14 @@ export class UI {
       if (this.seleccionadoId === id) this.seleccionadoId = restantes[0] ? restantes[0].id : null;
     }
     this._guardar();
-    this._cerrarModalEliminar();
     this.renderTodo();
   }
 
-  // =====================================================================
-  // Modal: detalle del día (check + etiquetas rápidas + nota)
-  // =====================================================================
-  _abrirModalDia(habito, fecha) {
-    this.diaCtx = { id: habito.id, fecha };
-    const d = new Date(fecha + 'T00:00:00');
-    this.$('dayModalDate').textContent = `${d.getDate()} de ${MESES_COMPLETOS[d.getMonth()]} de ${d.getFullYear()}`;
-    this._actualizarBotonDia(habito, fecha);
-    this.$('dayNoteInput').value = habito.obtenerNota(fecha);
-    this.$('dayNoteHint').textContent = this.esPrivado
-      ? 'Nota (detonantes, victorias o pensamientos — opcional)'
-      : 'Nota del día (opcional)';
-
-    // Tiempo invertido ese día (si hay)
-    const segundos = habito.obtenerTiempo(fecha);
-    const info = this.$('dayTimeInfo');
-    info.hidden = segundos <= 0;
-    info.textContent = segundos > 0 ? `Tiempo registrado: ${Habito.formatearDuracion(segundos)}` : '';
-
-    // Etiquetas rápidas del hábito: un clic las añade o quita de la nota
-    this.$('dayTags').innerHTML = habito.etiquetas
-      .map(t => `<button type="button" class="tag-chip" data-tag="${escapeHtml(t)}">#${escapeHtml(t)}</button>`)
-      .join('');
-    this._pintarEtiquetasDia();
-
-    this.$('dayBackdrop').hidden = false;
-  }
-
-  /** El botón del día solo funciona para HOY (candado estricto); en otros días queda deshabilitado. */
-  _actualizarBotonDia(habito, fecha) {
-    const btn = this.$('dayToggleBtn');
-    const hecho = habito.estaCompletado(fecha);
-    const puede = habito.puedeMarcarFecha(fecha);
-    const r = habito.calcularRecompensa();
-    btn.disabled = !puede;
-    if (puede) {
-      btn.innerHTML = hecho
-        ? `${icono('check', 16)}<span>Completado · toca para desmarcar</span>`
-        : `<span>Marcar como completado</span><span class="btn-reward">+${r.xp} XP · +${r.sucres} Sucres</span>`;
-    } else {
-      btn.innerHTML = hecho
-        ? `${icono('check', 16)}<span>Completado</span>`
-        : '<span>Solo se puede marcar el día de hoy</span>';
-    }
-    btn.classList.toggle('on', hecho);
-  }
-
-  _cerrarModalDia() {
-    this.$('dayBackdrop').hidden = true;
-    this.diaCtx = { id: null, fecha: null };
-  }
-
-  _habitoDelDia() {
-    return this.lista.find(h => h.id === this.diaCtx.id) || null;
-  }
-
-  /** Expresión que busca "#Etiqueta" como palabra completa dentro de la nota. */
-  _regexEtiqueta(tag) {
-    return new RegExp('(^|\\s)#' + escapeRegExp(tag) + '(?=\\s|$)', 'i');
-  }
-
-  /** Marca como activas las etiquetas que ya aparecen en el texto de la nota. */
-  _pintarEtiquetasDia() {
-    const texto = this.$('dayNoteInput').value;
-    this.$('dayTags').querySelectorAll('.tag-chip').forEach(chip => {
-      chip.classList.toggle('active', this._regexEtiqueta(chip.dataset.tag).test(texto));
-    });
-  }
-
-  /** Añade "#Etiqueta" a la nota o la quita si ya estaba. */
-  _alternarEtiquetaNota(tag) {
-    const ta = this.$('dayNoteInput');
-    const re = this._regexEtiqueta(tag);
-    if (re.test(ta.value)) {
-      ta.value = ta.value.replace(re, '$1').replace(/ {2,}/g, ' ').trim();
-    } else {
-      const base = ta.value.trim();
-      ta.value = ((base ? base + ' ' : '') + '#' + tag).slice(0, 300);
-    }
-    this._pintarEtiquetasDia();
+  /** Guarda la nota de un día (el modal del día ya la validó) y repinta el panel. */
+  _guardarNotaDia(habito, fecha, texto) {
+    habito.guardarNota(fecha, texto);
+    this._guardar();
+    this.renderPanel();
   }
 
   // =====================================================================
@@ -1078,87 +768,30 @@ export class UI {
     this.renderTodo();
   }
 
-  // ---------- Modal: crear / editar tarea ----------
-  _abrirModalTarea(tarea = null) {
-    this._alternarMenuPerfil(false);
-    this.tareaEditId = tarea ? tarea.id : null;
-    this.$('taskModalTitle').textContent = tarea ? 'Editar tarea' : 'Nueva tarea';
-    this.$('taskSave').textContent = tarea ? 'Guardar cambios' : 'Crear tarea';
-    this.$('taskNameInput').value = tarea ? tarea.nombre : '';
-    this.$('taskDescInput').value = tarea ? tarea.descripcion : '';
-    this.$('taskTagsInput').value = tarea ? tarea.etiquetas.join(', ') : '';
-    this.$('taskFormError').textContent = '';
+  /** Crea o actualiza una tarea con los datos ya validados por el modal. */
+  _aplicarTarea(datos, editId) {
+    const { nombre, descripcion, etiquetas, prioridad, modoTiempo, timerMinutos } = datos;
 
-    this._elegirPrioridad(tarea ? tarea.prioridad : 'media');
-    const minutos = tarea && tarea.timerMinutos > 0 ? tarea.timerMinutos : MINUTOS_POR_DEFECTO;
-    this._elegirMinutosTarea(minutos);
-    this.$('taskCustomMin').value = MINUTOS_RAPIDOS.includes(minutos) ? '' : minutos;
-    this._elegirModoTarea(tarea && tarea.modoTiempo === 'cuenta' ? 'cuenta' : 'check');
-
-    this.$('taskModalBackdrop').hidden = false;
-    setTimeout(() => this.$('taskNameInput').focus(), 50);
-  }
-
-  _cerrarModalTarea() {
-    this.$('taskModalBackdrop').hidden = true;
-    this.tareaEditId = null;
-  }
-
-  _elegirPrioridad(prio) {
-    this.prioNueva = prio;
-    this.$('prioGrid').querySelectorAll('.prio-card').forEach(c => {
-      c.setAttribute('aria-checked', String(c.dataset.prio === prio));
-    });
-  }
-
-  _elegirModoTarea(modo) {
-    this.modoTarea = modo;
-    this.$('taskModeGrid').querySelectorAll('.mode-card').forEach(c => {
-      c.setAttribute('aria-checked', String(c.dataset.modo === modo));
-    });
-    this.$('taskCountdownBox').hidden = modo !== 'cuenta';
-  }
-
-  _elegirMinutosTarea(min, desdeInput = false) {
-    this.minutosTarea = Math.min(MINUTOS_MAX, Math.max(0, min || 0));
-    this._pintarChips('taskChips', 'taskCustomMin', this.minutosTarea, desdeInput);
-  }
-
-  _guardarModalTarea() {
-    const error = (msg) => { this.$('taskFormError').textContent = msg; };
-    const nombre = this.$('taskNameInput').value.trim();
-    if (!nombre) { error('Escribe un nombre para continuar.'); this.$('taskNameInput').focus(); return; }
-
-    const descripcion = this.$('taskDescInput').value.trim();
-    const etiquetas = this._parsearEtiquetas(this.$('taskTagsInput').value);
-    const modoTiempo = this.modoTarea;
-    if (modoTiempo === 'cuenta' && this.minutosTarea < 1) {
-      error('Elige cuántos minutos dura el enfoque.');
-      return;
-    }
-    const timerMinutos = modoTiempo === 'cuenta' ? this.minutosTarea : 0;
-
-    if (this.tareaEditId) {
+    if (editId) {
       // Solo se editan tareas pendientes (así la recompensa que se revierte al reabrir siempre coincide)
-      const t = this.estado.tareas.find(x => x.id === this.tareaEditId);
+      const t = this.estado.tareas.find(x => x.id === editId);
       if (t && !t.completada) {
         t.nombre = nombre;
         t.descripcion = descripcion;
         t.etiquetas = etiquetas;
-        t.prioridad = this.prioNueva;
+        t.prioridad = prioridad;
         t.modoTiempo = modoTiempo;
         t.timerMinutos = timerMinutos;
         this._descartarTimer(t.id);   // el reloj se vuelve a crear con la duración nueva
       }
     } else {
       this.estado.tareas.push(new Tarea({
-        nombre, descripcion, etiquetas, prioridad: this.prioNueva,
+        nombre, descripcion, etiquetas, prioridad,
         modoTiempo, timerMinutos, fechaCreacion: hoyStr()
       }));
     }
 
     this._guardar();
-    this._cerrarModalTarea();
     this.renderTodo();
   }
 
@@ -1480,26 +1113,15 @@ export class UI {
   }
 
   // =====================================================================
-  // Modal: PIN y modo privado
+  // Modo privado (el modal del PIN vive en ModalManager)
   // =====================================================================
-  _abrirModalPin() {
-    this.$('pinInput').value = '';
-    this.$('pinError').classList.remove('show');
-    this.$('pinBackdrop').hidden = false;
-    setTimeout(() => this.$('pinInput').focus(), 50);
-  }
-  _cerrarModalPin() { this.$('pinBackdrop').hidden = true; }
-  _probarPin() {
-    if (this.$('pinInput').value.trim() === PIN) {
-      this.modo = 'private';
-      this.vista = 'bitacora';   // el modo privado no tiene pestañas
-      this.fraseIdx = Math.floor(Math.random() * FRASES.length);
-      this._cerrarModalPin();
-      document.documentElement.setAttribute('data-mode', 'private');
-      this.renderTodo();
-    } else {
-      this.$('pinError').classList.add('show');
-    }
+  /** El PIN fue correcto: entra al modo privado. */
+  _entrarModoPrivado() {
+    this.modo = 'private';
+    this.vista = 'bitacora';   // el modo privado no tiene pestañas
+    this.fraseIdx = Math.floor(Math.random() * FRASES.length);
+    document.documentElement.setAttribute('data-mode', 'private');
+    this.renderTodo();
   }
   _salirModoPrivado() {
     this.modo = 'normal';
@@ -1509,101 +1131,26 @@ export class UI {
   /** Opción del menú: entra (pidiendo el PIN) o sale del modo privado. */
   _alternarModoPrivado() {
     if (this.esPrivado) this._salirModoPrivado();
-    else this._abrirModalPin();
+    else this.modales.abrirPin();
   }
 
   // =====================================================================
-  // Modal: perfil
+  // Perfil y respaldo (los modales viven en ModalManager)
   // =====================================================================
-  _abrirModalPerfil() {
-    const { nombre, estado } = this.estado.perfil;
-    this.$('profileNameInput').value = nombre || 'Anderson';
-    this.$('profileStatusInput').value = estado || '';
-    this.$('profileAvatarBig').textContent = (nombre || 'A').trim().charAt(0).toUpperCase() || 'A';
-
-    // Estadísticas globales (hábitos + adicciones)
-    let mejorGlobal = 0, totalGlobal = 0;
-    [...this.estado.habitos, ...this.estado.adicciones].forEach(h => {
-      const r = h.calcularRacha();
-      mejorGlobal = Math.max(mejorGlobal, r.mejor);
-      totalGlobal += r.total;
-    });
-
-    const seleccionado = this.habitoSeleccionado();
-    const rango = seleccionado ? seleccionado.obtenerRango() : Habito.rangoPara(0);
-    this.$('profileRank').innerHTML = `${icono(rango.icono, 16)}<span>${rango.label}</span>`;
-    this.$('profileBestStreak').textContent = `${mejorGlobal} día${mejorGlobal === 1 ? '' : 's'}`;
-    this.$('profileTotalDays').textContent = totalGlobal;
-    this.$('profileBackdrop').hidden = false;
-  }
-  _guardarPerfil() {
-    this.estado.perfil = {
-      nombre: this.$('profileNameInput').value.trim() || 'Anderson',
-      estado: this.$('profileStatusInput').value.trim()
-    };
+  /** Guarda el nombre y el estado del perfil. */
+  _aplicarPerfil(perfil) {
+    this.estado.perfil = perfil;
     this._guardar();
-    this.$('profileBackdrop').hidden = true;
     this.renderSaludo();
   }
 
-  // =====================================================================
-  // Modal: registro de cambios
-  // =====================================================================
-  _abrirChangelog() {
-    this.$('changelogList').innerHTML = CHANGELOG.map(v => `
-      <section class="cl-version">
-        <div class="cl-head"><span class="cl-tag mono">${v.version}</span><span class="cl-title">${v.titulo}</span></div>
-        <ul>${v.cambios.map(c => `<li>${c}</li>`).join('')}</ul>
-      </section>`).join('');
-    this.$('changelogBackdrop').hidden = false;
-  }
-
-  // =====================================================================
-  // Modales: exportar / importar respaldo
-  // =====================================================================
-  _abrirExportar() {
-    this.$('exportTextarea').value = this.storage.exportar(this.estado);
-    this.$('exportCopiedMsg').style.display = 'none';
-    this.$('exportBackdrop').hidden = false;
-  }
-  async _copiarRespaldo() {
-    const ta = this.$('exportTextarea');
-    ta.focus();
-    ta.select();
-    ta.setSelectionRange(0, ta.value.length);
-    let copiado = false;
-    try {
-      await navigator.clipboard.writeText(ta.value);
-      copiado = true;
-    } catch (e) {
-      try { copiado = document.execCommand('copy'); } catch (e2) { copiado = false; }
-    }
-    const msg = this.$('exportCopiedMsg');
-    if (copiado) {
-      msg.style.display = 'inline';
-      setTimeout(() => { msg.style.display = 'none'; }, 2500);
-    } else {
-      alert('No se pudo copiar automáticamente. El texto ya está seleccionado: usa Ctrl + C.');
-    }
-  }
-  _abrirImportar() {
-    this.$('importTextarea').value = '';
-    this.$('importError').classList.remove('show');
-    this.$('importBackdrop').hidden = false;
-  }
-  _restaurarRespaldo() {
-    try {
-      this.estado = this.storage.importar(this.$('importTextarea').value.trim());
-    } catch (e) {
-      this.$('importError').classList.add('show');
-      return;
-    }
+  /** Reemplaza todos los datos por los de un respaldo ya validado. */
+  _restaurarEstado(nuevoEstado) {
+    this.estado = nuevoEstado;
     [...this.timers.keys()].forEach(id => this._descartarTimer(id));   // los datos cambiaron: relojes limpios
     this.rangoPrevio.clear();
     this.tareaEnfoqueId = null;
-    this.$('importError').classList.remove('show');
     this._guardar();
-    this.$('importBackdrop').hidden = true;
     this.renderTodo();
   }
 
@@ -1633,14 +1180,13 @@ export class UI {
   }
 
   // =====================================================================
-  // Enlace de todos los eventos (se ejecuta una sola vez)
+  // Enlace de los eventos de la pantalla (se ejecuta una sola vez).
+  // Los eventos de cada modal los enlaza ModalManager.enlazarEventos().
   // =====================================================================
   _enlazarEventos() {
     const on = (id, evento, fn) => this.$(id).addEventListener(evento, fn);
-    // Cierra un modal al hacer clic en el fondo oscuro (fuera de la tarjeta)
-    const cerrarAlFondo = (idFondo, fn) => on(idFondo, 'click', (e) => { if (e.target.id === idFondo) fn(); });
-    // Pulsar Enter dentro de un campo de texto ejecuta la acción principal del modal
-    const enterEjecuta = (idCampo, fn) => on(idCampo, 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fn(); } });
+
+    this.modales.enlazarEventos();
 
     // --- Barra lateral y pestañas ---
     on('sidebarCollapseBtn', 'click', () => this._alternarSidebar());
@@ -1656,22 +1202,19 @@ export class UI {
     document.addEventListener('click', (e) => {
       if (!e.target.closest('.profile-wrap')) this._alternarMenuPerfil(false);   // clic fuera cierra el menú
     });
-    on('menuProfile', 'click', () => { this._alternarMenuPerfil(false); this._abrirModalPerfil(); });
-    on('menuExport', 'click', () => { this._alternarMenuPerfil(false); this._abrirExportar(); });
-    on('menuImport', 'click', () => { this._alternarMenuPerfil(false); this._abrirImportar(); });
+    on('menuProfile', 'click', () => { this._alternarMenuPerfil(false); this.modales.abrirPerfil(); });
+    on('menuExport', 'click', () => { this._alternarMenuPerfil(false); this.modales.abrirExportar(); });
+    on('menuImport', 'click', () => { this._alternarMenuPerfil(false); this.modales.abrirImportar(); });
     on('themeLight', 'click', () => this._aplicarTema('light'));
     on('themeDark', 'click', () => this._aplicarTema('dark'));
     on('menuPrivate', 'click', () => { this._alternarMenuPerfil(false); this._alternarModoPrivado(); });
-    on('menuChangelog', 'click', () => { this._alternarMenuPerfil(false); this._abrirChangelog(); });
-    on('changelogClose', 'click', () => { this.$('changelogBackdrop').hidden = true; });
-    cerrarAlFondo('changelogBackdrop', () => { this.$('changelogBackdrop').hidden = true; });
+    on('menuChangelog', 'click', () => { this._alternarMenuPerfil(false); this.modales.abrirChangelog(); });
 
     // Escape: cierra el menú y, si no hay menú, el último modal abierto
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (!this.$('profileMenu').hidden) { this._alternarMenuPerfil(false); return; }
-      const abiertos = [...document.querySelectorAll('.modal-backdrop:not([hidden])')];
-      if (abiertos.length) abiertos[abiertos.length - 1].click();   // el clic en el fondo ejecuta su cierre
+      this.modales.cerrarUltimo();
     });
 
     // --- Saludo: cambiar frase (solo modo privado) ---
@@ -1681,58 +1224,12 @@ export class UI {
       this.renderSaludo();
     });
 
-    // --- PIN ---
-    on('pinCancel', 'click', () => this._cerrarModalPin());
-    cerrarAlFondo('pinBackdrop', () => this._cerrarModalPin());
-    on('pinConfirm', 'click', () => this._probarPin());
-    enterEjecuta('pinInput', () => this._probarPin());
+    // --- Modo privado: salir y apoyo rápido ---
     on('lockBtn', 'click', () => this._salirModoPrivado());
-
-    // --- Apoyo rápido ---
-    on('supportBtn', 'click', () => { this.$('supportBackdrop').hidden = false; });
-    on('supportClose', 'click', () => { this.$('supportBackdrop').hidden = true; });
-    cerrarAlFondo('supportBackdrop', () => { this.$('supportBackdrop').hidden = true; });
+    on('supportBtn', 'click', () => this.modales.abrirApoyo());
 
     // --- Botón principal (+): hábito, tarea o recompensa según la pestaña ---
     on('addBtn', 'click', () => this._accionCrear());
-
-    // --- Crear / editar hábito ---
-    on('habitCancel', 'click', () => this._cerrarModalHabito());
-    cerrarAlFondo('habitModalBackdrop', () => this._cerrarModalHabito());
-    on('habitSave', 'click', () => this._guardarModalHabito());
-    ['habitNameInput', 'habitDescInput', 'habitTagsInput', 'habitCustomMin'].forEach(id => {
-      enterEjecuta(id, () => this._guardarModalHabito());
-    });
-    this.$('modeGrid').addEventListener('click', (e) => {
-      const tarjeta = e.target.closest('.mode-card');
-      if (tarjeta) this._elegirModo(tarjeta.dataset.modo);
-    });
-    this.$('habitChips').addEventListener('click', (e) => {
-      const chip = e.target.closest('.timer-chip');
-      if (chip) this._elegirMinutos(Number(chip.dataset.min));
-    });
-    on('habitCustomMin', 'input', () => this._elegirMinutos(parseInt(this.$('habitCustomMin').value, 10), true));
-
-    // --- Crear / editar tarea ---
-    on('taskCancel', 'click', () => this._cerrarModalTarea());
-    cerrarAlFondo('taskModalBackdrop', () => this._cerrarModalTarea());
-    on('taskSave', 'click', () => this._guardarModalTarea());
-    ['taskNameInput', 'taskDescInput', 'taskTagsInput', 'taskCustomMin'].forEach(id => {
-      enterEjecuta(id, () => this._guardarModalTarea());
-    });
-    this.$('prioGrid').addEventListener('click', (e) => {
-      const tarjeta = e.target.closest('[data-prio]');
-      if (tarjeta) this._elegirPrioridad(tarjeta.dataset.prio);
-    });
-    this.$('taskModeGrid').addEventListener('click', (e) => {
-      const tarjeta = e.target.closest('.mode-card');
-      if (tarjeta) this._elegirModoTarea(tarjeta.dataset.modo);
-    });
-    this.$('taskChips').addEventListener('click', (e) => {
-      const chip = e.target.closest('.timer-chip');
-      if (chip) this._elegirMinutosTarea(Number(chip.dataset.min));
-    });
-    on('taskCustomMin', 'input', () => this._elegirMinutosTarea(parseInt(this.$('taskCustomMin').value, 10), true));
 
     // --- Vista Tareas (el contenido se repinta, por eso se usa un solo listener en el contenedor) ---
     this.$('tasksView').addEventListener('click', (e) => {
@@ -1747,12 +1244,12 @@ export class UI {
           break;
         case 'editar-tarea': {
           const t = this.estado.tareas.find(x => x.id === id);
-          if (t) this._abrirModalTarea(t);
+          if (t) this.modales.abrirTarea(t);
           break;
         }
         case 'eliminar-tarea': {
           const t = this.estado.tareas.find(x => x.id === id);
-          if (t) this._abrirModalEliminar(t, 'tarea');
+          if (t) this.modales.abrirEliminar(t, 'tarea');
           break;
         }
         case 'ver-completadas':
@@ -1776,46 +1273,5 @@ export class UI {
         this._crearRecompensa();
       }
     });
-
-    // --- Eliminar ---
-    on('modalCancel', 'click', () => this._cerrarModalEliminar());
-    cerrarAlFondo('modalBackdrop', () => this._cerrarModalEliminar());
-    on('modalConfirm', 'click', () => this._confirmarEliminar());
-
-    // --- Detalle del día (el botón solo actúa sobre HOY: candado estricto) ---
-    on('dayToggleBtn', 'click', () => {
-      const h = this._habitoDelDia();
-      if (!h || !h.puedeMarcarFecha(this.diaCtx.fecha)) return;
-      this._alternarHoy(h);
-      this._actualizarBotonDia(h, this.diaCtx.fecha);
-    });
-    this.$('dayTags').addEventListener('click', (e) => {
-      const chip = e.target.closest('.tag-chip');
-      if (chip) this._alternarEtiquetaNota(chip.dataset.tag);
-    });
-    on('dayNoteInput', 'input', () => this._pintarEtiquetasDia());
-    on('daySave', 'click', () => {
-      const h = this._habitoDelDia();
-      if (!h) return;
-      h.guardarNota(this.diaCtx.fecha, this.$('dayNoteInput').value);
-      this._guardar();
-      this._cerrarModalDia();
-      this.renderPanel();
-    });
-    on('dayCancel', 'click', () => this._cerrarModalDia());
-    cerrarAlFondo('dayBackdrop', () => this._cerrarModalDia());
-
-    // --- Perfil ---
-    on('profileCancel', 'click', () => { this.$('profileBackdrop').hidden = true; });
-    cerrarAlFondo('profileBackdrop', () => { this.$('profileBackdrop').hidden = true; });
-    on('profileSave', 'click', () => this._guardarPerfil());
-
-    // --- Respaldo ---
-    on('exportClose', 'click', () => { this.$('exportBackdrop').hidden = true; });
-    cerrarAlFondo('exportBackdrop', () => { this.$('exportBackdrop').hidden = true; });
-    on('exportCopyBtn', 'click', () => this._copiarRespaldo());
-    on('importClose', 'click', () => { this.$('importBackdrop').hidden = true; });
-    cerrarAlFondo('importBackdrop', () => { this.$('importBackdrop').hidden = true; });
-    on('importRestoreBtn', 'click', () => this._restaurarRespaldo());
   }
 }
