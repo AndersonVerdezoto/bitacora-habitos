@@ -1,0 +1,10 @@
+# Archivos del sistema y editores
+.DS_Store
+Thumbs.db
+.vscode/
+*.swp
+*~
+
+# Respaldos personales de la bitácora
+*.json
+!package.json
