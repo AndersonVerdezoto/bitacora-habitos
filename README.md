@@ -23,14 +23,16 @@ Construido con HTML5, CSS3 modular y JavaScript (ES Modules) aplicando principio
 ## Ejecución en Linux
 
 1. Clona el repositorio:
-
-    git clone https://github.com/AndersonVerdezoto/bitacora-habitos.git
-    cd bitacora-habitos
+```bash
+git clone https://github.com/AndersonVerdezoto/bitacora-habitos.git
+cd bitacora-habitos
+```
 
 2. Abre `index.html` directamente en tu navegador o inicia la aplicación en modo ventana aislada:
-
-    chmod +x iniciar.sh
-    ./iniciar.sh
+```bash
+chmod +x iniciar.sh
+./iniciar.sh
+```
 
 ## Hoja de ruta
 
