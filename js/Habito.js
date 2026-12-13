@@ -8,8 +8,8 @@ import { Actividad, MODOS_TIEMPO, formatearFecha, hoyStr } from './Actividad.js'
 // Se re-exportan para que UI.js y otros archivos sigan importándolos desde aquí.
 export { MODOS_TIEMPO, formatearFecha, hoyStr };
 
-/** Recompensa fija por marcar el día de hoy. */
-const RECOMPENSA_HABITO = { xp: 15, sucres: 15 };
+/** Valores permitidos por hábito: ligero y estándar. */
+export const PUNTOS_HABITO = [5, 10];
 
 /** Rangos según la racha actual (de mayor a menor). */
 const RANGOS = [
@@ -38,12 +38,13 @@ export class Habito extends Actividad {
   constructor({
     id, nombre, emoji = '', color, createdAt, fechaCreacion,
     completions = {}, notes = {}, timerMinutos = 0,
-    descripcion = '', etiquetas = [], modoTiempo, tiempos = {}
+    descripcion = '', etiquetas = [], modoTiempo, tiempos = {}, puntos = 10
   } = {}) {
     super({ id, nombre, descripcion, etiquetas, modoTiempo, timerMinutos });
 
     this.emoji = emoji;
     this.color = color;
+    this.puntos = PUNTOS_HABITO.includes(Number(puntos)) ? Number(puntos) : 10;
     this.completions = completions || {};
     this.notes = notes || {};
     this.tiempos = tiempos || {};
@@ -140,9 +141,9 @@ export class Habito extends Actividad {
     return true;
   }
 
-  /** Recompensa de un hábito: +15 XP y +15 Sucres. */
+  /** Chispas que da este hábito. */
   calcularRecompensa() {
-    return { ...RECOMPENSA_HABITO };
+    return { puntos: this.puntos };
   }
 
   // ---------- Notas ----------

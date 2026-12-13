@@ -1,157 +1,182 @@
 // js/ProgresoManager.js
-// Economía del juego: XP, niveles, Sucres (moneda), Bóveda de recompensas y canjes.
-// No toca el DOM ni el almacenamiento: StorageManager lo guarda y lo reconstruye.
+// Economía v2.2: Chispas, Hoguera, Escudos de Hielo y registro diario. No toca el DOM ni el storage.
 
-/** XP que cuesta pasar de un nivel al siguiente = nivel * 120 (nivel 1 -> 2: 120, nivel 2 -> 3: 240...). */
-export const XP_POR_NIVEL = 120;
+import { hoyStr, formatearFecha } from './Actividad.js';
 
-/** Convierte cualquier valor a entero >= 0. */
+export const MINIMO_DIARIO = 10;        // puntos para que el día cuente
+export const PUNTOS_POR_CICLO = 100;    // cada ciclo de la Hoguera = 1 escudo
+export const MAX_ESCUDOS = 2;
+export const SEGUNDOS_POR_PUNTO = 300;  // enfoque: 1 punto cada 5 minutos
+
 const entero = (n) => Math.max(0, Math.round(Number(n) || 0));
 
+/** Suma (o resta) días a un "YYYY-MM-DD". */
+function moverDia(fecha, delta) {
+  const d = new Date(fecha + 'T12:00:00');
+  d.setDate(d.getDate() + delta);
+  return formatearFecha(d);
+}
+
 export class ProgresoManager {
-  /**
-   * @param {object} [datos]
-   * @param {number} [datos.xp]                XP total acumulado (nunca baja al gastar Sucres)
-   * @param {number} [datos.sucres]            Saldo actual de Sucres
-   * @param {object[]} [datos.recompensas]     [{ id, nombre, costoSucres }]
-   * @param {object[]} [datos.historialCanjes] [{ id, recompensaId, nombre, costoSucres, fecha }]
-   */
-  constructor({ xp = 0, sucres = 0, recompensas = [], historialCanjes = [] } = {}) {
-    this.xp = entero(xp);
-    this.sucres = entero(sucres);
-
-    this.recompensas = (Array.isArray(recompensas) ? recompensas : [])
-      .filter(r => r && typeof r === 'object' && r.id && typeof r.nombre === 'string' && r.nombre.trim())
-      .map(r => ({ id: String(r.id), nombre: r.nombre.trim(), costoSucres: entero(r.costoSucres) }));
-
-    this.historialCanjes = (Array.isArray(historialCanjes) ? historialCanjes : [])
-      .filter(c => c && typeof c === 'object' && c.nombre)
-      .map(c => ({
-        id: String(c.id || ProgresoManager.generarId('c')),
-        recompensaId: c.recompensaId ? String(c.recompensaId) : null,
-        nombre: String(c.nombre),
-        costoSucres: entero(c.costoSucres),
-        fecha: String(c.fecha || '')
-      }));
+  constructor({ chispas = 0, base = 0, escudos = 0, ciclosPremiados = 0,
+    dias = {}, ultimoDiaEvaluado = null, legado = null } = {}) {
+    this.chispas = entero(chispas);             // total acumulado
+    this.base = entero(base);                   // lo que ya tenías al migrar (no llena la Hoguera)
+    this.escudos = Math.min(MAX_ESCUDOS, entero(escudos));
+    this.ciclosPremiados = entero(ciclosPremiados);
+    this.dias = dias || {};                     // { fecha: { items:{id:pts}, enfoque, congelado, previo } }
+    this.ultimoDiaEvaluado = ultimoDiaEvaluado;
+    this.legado = legado;                       // datos v2.1 intactos (xp, sucres, canjes...)
   }
 
-  static generarId(prefijo = 'r') {
-    return `${prefijo}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  }
-
-  // ---------- Niveles ----------
-
-  /**
-   * Nivel actual y avance hacia el siguiente a partir del XP total.
-   * @returns {{nivel:number, xpEnNivel:number, xpParaSiguiente:number, faltan:number, porcentaje:number}}
-   */
-  calcularNivel(xpTotal = this.xp) {
-    let nivel = 1;
-    let restante = entero(xpTotal);
-    while (restante >= nivel * XP_POR_NIVEL) {
-      restante -= nivel * XP_POR_NIVEL;
-      nivel++;
-    }
-    const xpParaSiguiente = nivel * XP_POR_NIVEL;
-    return {
-      nivel,
-      xpEnNivel: restante,
-      xpParaSiguiente,
-      faltan: xpParaSiguiente - restante,
-      porcentaje: Math.round((restante / xpParaSiguiente) * 100)
+  /** Convierte el progreso v2.1 + tu historial al formato v2.2. */
+  static migrar(viejo = {}, habitos = [], tareas = [], hoy = hoyStr()) {
+    const xp = entero(viejo.xp);
+    const p = new ProgresoManager({
+      chispas: xp, base: xp,
+      ultimoDiaEvaluado: moverDia(hoy, -1),    // no se juzgan días anteriores a la migración
+      legado: JSON.parse(JSON.stringify(viejo))
+    });
+    const anotar = (fecha, id, puntos) => {
+      const d = p._dia(fecha);
+      if (fecha === hoy) d.items[id] = puntos;  // permite desmarcar lo de hoy (sin sumar dos veces)
+      else d.previo = true;                    // día activo heredado
     };
+    habitos.forEach(h => Object.keys(h.completions)
+      .filter(f => h.completions[f])
+      .forEach(f => anotar(f, h.id, h.calcularRecompensa().puntos)));
+    tareas.filter(t => t.completada && t.fechaCompletada)
+      .forEach(t => anotar(t.fechaCompletada, t.id, t.calcularRecompensa().puntos));
+    return p;
   }
 
-  /** Atajo: número del nivel actual. */
-  get nivel() {
-    return this.calcularNivel().nivel;
+  // ---------- Consultas ----------
+
+  _dia(fecha) {
+    return this.dias[fecha] || (this.dias[fecha] = { items: {}, enfoque: 0 });
   }
 
-  // ---------- Ganancias ----------
-
-  /**
-   * Suma XP y Sucres (al completar un hábito o una tarea).
-   * @returns {{xp:number, sucres:number, nivelAntes:number, nivelDespues:number, subioNivel:boolean}}
-   */
-  registrarGanancia(xp, sucres) {
-    const ganaXp = entero(xp);
-    const ganaSucres = entero(sucres);
-    const nivelAntes = this.nivel;
-    this.xp += ganaXp;
-    this.sucres += ganaSucres;
-    const nivelDespues = this.nivel;
-    return { xp: ganaXp, sucres: ganaSucres, nivelAntes, nivelDespues, subioNivel: nivelDespues > nivelAntes };
+  puntosDia(fecha = hoyStr()) {
+    const d = this.dias[fecha];
+    if (!d) return 0;
+    const items = Object.values(d.items).reduce((s, n) => s + n, 0);
+    return items + Math.floor(d.enfoque / SEGUNDOS_POR_PUNTO);
   }
 
-  /**
-   * Resta XP y Sucres (al desmarcar hoy por error), para no farmear marcando y desmarcando.
-   * Nunca deja los valores por debajo de 0.
-   * @returns {{xp:number, sucres:number, nivelAntes:number, nivelDespues:number, bajoNivel:boolean}}
-   */
-  revertirGanancia(xp, sucres) {
-    const quitaXp = entero(xp);
-    const quitaSucres = entero(sucres);
-    const nivelAntes = this.nivel;
-    this.xp = Math.max(0, this.xp - quitaXp);
-    this.sucres = Math.max(0, this.sucres - quitaSucres);
-    const nivelDespues = this.nivel;
-    return { xp: quitaXp, sucres: quitaSucres, nivelAntes, nivelDespues, bajoNivel: nivelDespues < nivelAntes };
+  esActivo(fecha) {
+    return !!this.dias[fecha]?.previo || this.puntosDia(fecha) >= MINIMO_DIARIO;
   }
 
-  // ---------- Bóveda de recompensas ----------
-
-  /**
-   * Crea una recompensa en la Bóveda.
-   * @returns {{ok:boolean, recompensa?:object, motivo?:string}}
-   */
-  agregarRecompensa(nombre, costoSucres) {
-    const limpio = String(nombre || '').trim();
-    const costo = entero(costoSucres);
-    if (!limpio) return { ok: false, motivo: 'Escribe un nombre para la recompensa.' };
-    if (costo < 1) return { ok: false, motivo: 'El costo debe ser de al menos 1 Sucre.' };
-    const recompensa = { id: ProgresoManager.generarId('r'), nombre: limpio, costoSucres: costo };
-    this.recompensas.push(recompensa);
-    return { ok: true, recompensa };
+  estaCongelado(fecha) {
+    return !!this.dias[fecha]?.congelado;
   }
 
-  /** Elimina una recompensa de la Bóveda (el historial de canjes se conserva). */
-  eliminarRecompensa(id) {
-    const antes = this.recompensas.length;
-    this.recompensas = this.recompensas.filter(r => r.id !== id);
-    return this.recompensas.length < antes;
-  }
-
-  /**
-   * Canjea una recompensa: descuenta Sucres (el XP no cambia) y la anota en el historial.
-   * @returns {{ok:boolean, canje?:object, motivo?:string}}
-   */
-  canjearRecompensa(id) {
-    const recompensa = this.recompensas.find(r => r.id === id);
-    if (!recompensa) return { ok: false, motivo: 'Esa recompensa ya no existe.' };
-    if (this.sucres < recompensa.costoSucres) {
-      return { ok: false, motivo: `Te faltan ${recompensa.costoSucres - this.sucres} Sucres.` };
+  /** Racha global: los días congelados la mantienen, pero no suman. */
+  racha(hasta = hoyStr()) {
+    let fecha = this.esActivo(hasta) ? hasta : moverDia(hasta, -1);
+    let total = 0;
+    while (this.esActivo(fecha) || this.estaCongelado(fecha)) {
+      if (this.esActivo(fecha)) total++;
+      fecha = moverDia(fecha, -1);
     }
-    this.sucres -= recompensa.costoSucres;
-    const canje = {
-      id: ProgresoManager.generarId('c'),
-      recompensaId: recompensa.id,
-      nombre: recompensa.nombre,
-      costoSucres: recompensa.costoSucres,
-      fecha: new Date().toISOString()
+    return total;
+  }
+
+  mejorRacha() {
+    let mejor = 0, tramo = 0, previa = null;
+    for (const f of Object.keys(this.dias).sort()) {
+      if (!this.esActivo(f) && !this.estaCongelado(f)) continue;
+      if (previa !== moverDia(f, -1)) tramo = 0;
+      if (this.esActivo(f)) tramo++;
+      mejor = Math.max(mejor, tramo);
+      previa = f;
+    }
+    return mejor;
+  }
+
+  /** Estado de la Hoguera para la Bóveda. */
+  hoguera() {
+    const enCiclo = Math.max(0, this.chispas - this.base) % PUNTOS_POR_CICLO;
+    return { puntos: enCiclo, meta: PUNTOS_POR_CICLO, porcentaje: Math.round(enCiclo / PUNTOS_POR_CICLO * 100) };
+  }
+
+  // ---------- Puntos ----------
+
+  /** Anota los puntos de un hábito o tarea. No paga dos veces el mismo día. */
+  otorgar(id, puntos, fecha = hoyStr()) {
+    this.revisarDias(fecha);                   // primero se cierran los días pendientes
+    const d = this._dia(fecha);
+    if (id in d.items) return { puntos: 0, escudosGanados: 0 };
+    d.items[id] = entero(puntos);
+    return this._sumar(d.items[id]);
+  }
+
+  /** Resta exactamente lo que se dio ese día (aunque luego cambies el valor del hábito). */
+  revertir(id, fecha = hoyStr()) {
+    const items = this.dias[fecha]?.items;
+    if (!items || !(id in items)) return 0;
+    const puntos = items[id];
+    delete items[id];
+    this.chispas = Math.max(0, this.chispas - puntos);
+    return puntos;
+  }
+
+  /** Acumula segundos de enfoque; los puntos salen del total del día. */
+  registrarEnfoque(segundos, fecha = hoyStr()) {
+    this.revisarDias(fecha);
+    const d = this._dia(fecha);
+    const antes = Math.floor(d.enfoque / SEGUNDOS_POR_PUNTO);
+    d.enfoque += entero(segundos);
+    return this._sumar(Math.floor(d.enfoque / SEGUNDOS_POR_PUNTO) - antes);
+  }
+
+  _sumar(puntos) {
+    this.chispas += puntos;
+    const ciclos = Math.floor(Math.max(0, this.chispas - this.base) / PUNTOS_POR_CICLO);
+    let ganados = 0;
+    while (this.ciclosPremiados < ciclos) {    // cada ciclo se premia una sola vez
+      this.ciclosPremiados++;
+      if (this.escudos < MAX_ESCUDOS) { this.escudos++; ganados++; }
+    }
+    return { puntos, escudosGanados: ganados };
+  }
+
+  // ---------- Cierre de días ----------
+
+  /**
+   * Revisa los días terminados. Solo gasta escudos si alcanzan para todo el hueco.
+   * @returns {string[]} fechas congeladas en esta revisión
+   */
+  revisarDias(hoy = hoyStr()) {
+    const ayer = moverDia(hoy, -1);
+    if (!this.ultimoDiaEvaluado) this.ultimoDiaEvaluado = ayer;
+    if (ayer <= this.ultimoDiaEvaluado) return [];   // nada nuevo (o el reloj retrocedió)
+
+    let viva = this.racha(this.ultimoDiaEvaluado) > 0;
+    const congelados = [];
+    let hueco = [];
+    const cerrarHueco = () => {
+      if (!hueco.length) return;
+      if (viva && hueco.length <= this.escudos) {
+        hueco.forEach(f => { this._dia(f).congelado = true; });
+        this.escudos -= hueco.length;
+        congelados.push(...hueco);
+      } else viva = false;
+      hueco = [];
     };
-    this.historialCanjes.push(canje);
-    return { ok: true, canje };
+    for (let f = moverDia(this.ultimoDiaEvaluado, 1); f <= ayer; f = moverDia(f, 1)) {
+      if (this.esActivo(f)) { cerrarHueco(); viva = true; }
+      else hueco.push(f);
+    }
+    cerrarHueco();
+    this.ultimoDiaEvaluado = ayer;
+    return congelados;
   }
 
   // ---------- Persistencia ----------
 
-  /** Objeto plano listo para JSON. */
   aJSON() {
-    return {
-      xp: this.xp,
-      sucres: this.sucres,
-      recompensas: this.recompensas.map(r => ({ ...r })),
-      historialCanjes: this.historialCanjes.map(c => ({ ...c }))
-    };
+    const { chispas, base, escudos, ciclosPremiados, dias, ultimoDiaEvaluado, legado } = this;
+    return { version: '2.2', chispas, base, escudos, ciclosPremiados, dias, ultimoDiaEvaluado, legado };
   }
 }

@@ -7,8 +7,8 @@ import { Actividad, hoyStr } from './Actividad.js';
 /** Prioridades válidas, de menor a mayor. */
 export const PRIORIDADES = ['baja', 'media', 'alta'];
 
-const RECOMPENSA_NORMAL = { xp: 10, sucres: 10 };
-const RECOMPENSA_ALTA = { xp: 20, sucres: 20 };
+const RECOMPENSA_NORMAL = { puntos: 10 };
+const RECOMPENSA_ALTA = { puntos: 20 };
 
 export class Tarea extends Actividad {
   static PREFIJO_ID = 't';
@@ -38,7 +38,7 @@ export class Tarea extends Actividad {
     return this.prioridad === 'alta';
   }
 
-  /** Recompensa: +10 XP / +10 Sucres; si es prioridad alta, +20 / +20. */
+  /** Recompensa: 10 Chispas; si es prioridad alta, 20. */
   calcularRecompensa() {
     return { ...(this.esAlta ? RECOMPENSA_ALTA : RECOMPENSA_NORMAL) };
   }

@@ -6,7 +6,9 @@ import { Tarea } from './Tarea.js';
 import { ProgresoManager } from './ProgresoManager.js';
 
 export class StorageManager {
-  static CLAVE = 'anderson-habit-tracker-v2';        // misma clave de siempre: los datos actuales se conservan
+  static CLAVE = 'anderson-habit-tracker-v2.2';      // clave propia de esta rama
+  static CLAVE_ORIGEN = 'anderson-habit-tracker-v2'; // datos de main: SOLO se leen
+  static bloqueado = false;                          // true si la carga falló: no sobrescribir
   static CLAVE_TEMA = 'anderson-habit-tracker-theme';
   static CLAVE_SIDEBAR = 'anderson-habit-tracker-sidebar';
 
@@ -26,6 +28,7 @@ export class StorageManager {
   // ---------- Guardar / cargar ----------
 
   static guardar(estado) {
+    if (StorageManager.bloqueado) return;
     try {
       localStorage.setItem(StorageManager.CLAVE, JSON.stringify(StorageManager._serializar(estado)));
     } catch (e) {
@@ -35,10 +38,16 @@ export class StorageManager {
 
   static cargar() {
     try {
-      const raw = localStorage.getItem(StorageManager.CLAVE);
-      if (raw) return StorageManager._deserializar(JSON.parse(raw));
+      const propio = localStorage.getItem(StorageManager.CLAVE);
+      const raw = propio || localStorage.getItem(StorageManager.CLAVE_ORIGEN);
+      if (raw) {
+        const estado = StorageManager._deserializar(JSON.parse(raw));
+        if (!propio) StorageManager.guardar(estado);   // fija la migración una sola vez
+        return estado;
+      }
     } catch (e) {
-      console.error('No se pudo cargar el almacenamiento local', e);
+      StorageManager.bloqueado = true;
+      console.error('No se pudo cargar; no se guardará nada para no borrar tus datos', e);
     }
     return StorageManager.estadoInicial();
   }
@@ -63,7 +72,9 @@ export class StorageManager {
     if (typeof datos !== 'object' || datos === null || Array.isArray(datos)) {
       throw new Error('Formato de respaldo inválido');
     }
-    return StorageManager._deserializar(datos);
+    const estado = StorageManager._deserializar(datos);
+    StorageManager.bloqueado = false;                 // un respaldo válido reemplaza los datos dañados
+    return estado;
   }
 
   // ---------- Tema (claro/oscuro) ----------
@@ -99,6 +110,7 @@ export class StorageManager {
         name: h.nombre,
         emoji: h.emoji,
         color: h.color,
+        puntos: h.puntos,
         createdAt: h.fechaCreacion,          // se conserva el nombre antiguo de la clave
         timerMinutos: h.timerMinutos,
         modoTiempo: h.modoTiempo,
@@ -143,11 +155,15 @@ export class StorageManager {
     const habitos = StorageManager._crearHabitos(p.habits, p.completions, p.notes, p.timeLogs);
     const adicciones = StorageManager._crearHabitos(p.addictions, p.addictionCompletions, p.addictionNotes, p.addictionTimeLogs);
     const perfil = p.profile || {};
+    const tareas = StorageManager._crearTareas(p.tasks);
+    const progreso = p.progress?.version === '2.2'
+      ? new ProgresoManager(p.progress)
+      : ProgresoManager.migrar(p.progress, [...habitos, ...adicciones], tareas);
     return {
       habitos,
       adicciones,
-      tareas: StorageManager._crearTareas(p.tasks),
-      progreso: new ProgresoManager(p.progress || {}),
+      tareas,
+      progreso,
       seleccionado: p.selected || (habitos[0] && habitos[0].id) || null,
       seleccionadoAdiccion: p.selectedAddiction || (adicciones[0] && adicciones[0].id) || null,
       perfil: { nombre: perfil.name || 'Anderson', estado: perfil.status || '' }
@@ -160,6 +176,7 @@ export class StorageManager {
       nombre: h.name,
       emoji: h.emoji || '',
       color: h.color,
+      puntos: h.puntos,
       fechaCreacion: h.fechaCreacion || h.createdAt,   // si falta, Habito la infiere de los días marcados
       completions: (completions || {})[h.id] || {},
       notes: (notes || {})[h.id] || {},
