@@ -51,23 +51,13 @@
             aria-expanded="false">
             <span class="avatar" id="sidebarAvatar">A</span>
             <span class="profile-name" id="sidebarName">Anderson</span>
-            <span class="level-chip mono" id="sidebarLevel">Nv 1</span>
+            
             <span class="chev" data-icono="chevronDown" data-tam="14"></span>
           </button>
 
           <!-- Menú flotante del perfil -->
           <div class="profile-menu" id="profileMenu" role="menu" hidden>
             <!-- Progresión: nivel, barra de XP y saldo de Sucres (lo rellena UI.js) -->
-            <div class="menu-progress" id="menuProgress">
-              <div class="mp-head">
-                <span class="mp-level" id="mpLevel">Nivel 1</span>
-                <span class="mp-sucres mono" id="mpSucres">0 Sucres</span>
-              </div>
-              <div class="rank-bar"><div class="rank-bar-fill" id="mpBar" style="width:0%"></div></div>
-              <div class="rank-text mono" id="mpXp">0 / 120 XP</div>
-            </div>
-            <div class="menu-sep"></div>
-
             <button class="menu-item" id="menuProfile" type="button" role="menuitem">
               <span class="ico" data-icono="user"></span><span>Perfil y estado</span>
             </button>
@@ -117,7 +107,7 @@
         </button>
         <button type="button" class="nav-tab" data-vista="boveda">
           <span class="ico" data-icono="vault"></span><span class="nav-label">Bóveda</span>
-          <span class="nav-meta mono" id="navVaultBalance">0 Sucres</span>
+          <span class="nav-meta mono" id="navVaultBalance">0 Chispas</span>
         </button>
       </nav>
 
@@ -139,9 +129,9 @@
         <button class="icon-btn ghost" id="sidebarOpenBtn" type="button" aria-label="Mostrar barra lateral"
           title="Mostrar barra lateral" data-icono="sidebar"></button>
         <span class="topbar-spacer"></span>
-        <button class="chip-btn lock-btn" id="lockBtn" type="button" aria-label="Salir del modo privado"
-          title="Salir del modo privado">
-          <span class="ico" data-icono="lock" data-tam="15"></span><span>Salir</span>
+        <button class="chip-btn lock-btn" id="lockBtn" type="button" aria-label="Mostrar u ocultar privados"
+          title="Mostrar u ocultar privados">
+          <span class="ico" data-icono="lock" data-tam="15"></span><span>Privados</span>
         </button>
       </div>
 
@@ -195,6 +185,10 @@
       <label class="field-label" for="habitTagsInput">Etiquetas rápidas <span class="optional">(opcional, separadas por comas)</span></label>
       <input class="field-input" id="habitTagsInput" type="text" maxlength="80" autocomplete="off"
         placeholder="Ej. Casa, Gym, Caminata">
+
+      <label class="field-label" for="habitPuntos">Valor</label>
+      <select class="field-input" id="habitPuntos"><option value="10">Estándar · 10 pts</option><option value="5">Ligero · 5 pts</option></select>
+      <label class="field-label" id="habitPrivadoRow" hidden><input type="checkbox" id="habitPrivado"> Hábito privado</label>
 
       <!-- Modo de seguimiento de tiempo (se oculta en modo privado) -->
       <div id="habitModeSection">
@@ -258,13 +252,13 @@
       <div class="field-label">Prioridad</div>
       <div class="prio-grid" id="prioGrid" role="radiogroup" aria-label="Prioridad">
         <button type="button" class="prio-card prio-baja" data-prio="baja" role="radio" aria-checked="false">
-          <span class="ico" data-icono="flag" data-tam="16"></span><b>Baja</b><small>+10 XP · +10 Sucres</small>
+          <span class="ico" data-icono="flag" data-tam="16"></span><b>Baja</b><small>10 Chispas</small>
         </button>
         <button type="button" class="prio-card prio-media" data-prio="media" role="radio" aria-checked="true">
-          <span class="ico" data-icono="flag" data-tam="16"></span><b>Media</b><small>+10 XP · +10 Sucres</small>
+          <span class="ico" data-icono="flag" data-tam="16"></span><b>Media</b><small>10 Chispas</small>
         </button>
         <button type="button" class="prio-card prio-alta" data-prio="alta" role="radio" aria-checked="false">
-          <span class="ico" data-icono="flag" data-tam="16"></span><b>Alta</b><small>+20 XP · +20 Sucres</small>
+          <span class="ico" data-icono="flag" data-tam="16"></span><b>Alta</b><small>20 Chispas</small>
         </button>
       </div>
 
@@ -410,7 +404,7 @@
       </div>
 
       <div class="discord-summary">
-        <div class="discord-stat"><span class="ds-label">Rango táctico actual</span><span class="ds-value"
+        <div class="discord-stat"><span class="ds-label">Racha global actual</span><span class="ds-value"
             id="profileRank">—</span></div>
         <div class="discord-stat"><span class="ds-label">Mayor racha histórica</span><span class="ds-value mono"
             id="profileBestStreak">0 días</span></div>

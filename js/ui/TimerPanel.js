@@ -168,6 +168,7 @@ export class TimerPanel {
   _registrarSesion(actividad, segundos) {
     if (actividad instanceof Habito) actividad.registrarTiempo(hoyStr(), segundos);
     else actividad.sumarTiempo(segundos);
+    this.progreso.registrarEnfoque(segundos);
   }
 
   /**
@@ -176,14 +177,14 @@ export class TimerPanel {
    * Si hoy ya estaba completado, solo se registra el tiempo (no se paga dos veces).
    */
   _finTimer(id) {
-    const actividad = this.estado.habitos.find(x => x.id === id) || this.estado.tareas.find(x => x.id === id);
+    const actividad = this.estado.habitos.find(x => x.id === id) || this.estado.adicciones.find(x => x.id === id) || this.estado.tareas.find(x => x.id === id);
     if (!actividad) return;
     this._sonarAviso();
     this._registrarSesion(actividad, actividad.timerMinutos * 60);
 
     const r = actividad.completar();
     if (r.ok) {
-      const g = this.progreso.registrarGanancia(r.recompensa.xp, r.recompensa.sucres);
+      const g = this.progreso.otorgar(actividad.id, r.recompensa.puntos);
       this.toast(textoGanancia(g));
     }
     if (actividad instanceof Tarea) this.timers.delete(id);   // la tarea ya está hecha: el reloj no se reutiliza
@@ -202,7 +203,7 @@ export class TimerPanel {
 
     const r = habito.completar();
     if (r.ok) {
-      const g = this.progreso.registrarGanancia(r.recompensa.xp, r.recompensa.sucres);
+      const g = this.progreso.otorgar(habito.id, r.recompensa.puntos);
       this.toast(textoGanancia(g));
     }
     t.reiniciar();

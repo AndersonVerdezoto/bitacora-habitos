@@ -275,3 +275,9 @@
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   .splash-ring { animation: giro 2.4s linear infinite !important; animation-duration: 2.4s !important; animation-iteration-count: infinite !important; }
 }
+
+/* ---------- v2.2: mapa global ---------- */
+.lock-btn { display: inline-flex; }
+.heatmap .cell[data-date] { cursor: pointer; }
+.cell.frozen { background: #7CC4E8; border-color: #7CC4E8; }
+.day-notes { margin: 12px 0; }

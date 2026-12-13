@@ -93,7 +93,7 @@ export class TareasView {
       <div class="habit-header">
         <div class="habit-title-block">
           <div class="title-group"><h2>Tareas</h2></div>
-          <p class="habit-desc">Completar una tarea da +10 XP y +10 Sucres (+20 y +20 si es de prioridad alta).</p>
+          <p class="habit-desc">Completar una tarea da 10 Chispas (20 si es de prioridad alta).</p>
         </div>
       </div>
       ${enfoqueHtml}
@@ -153,15 +153,15 @@ export class TareasView {
     if (t.completada) {
       const r = t.reabrir();
       if (!r.ok) { this.toast(r.motivo); return; }
-      const g = this.progreso.revertirGanancia(r.recompensa.xp, r.recompensa.sucres);
+      const g = this.progreso.revertir(t.id);
       this.toast(textoReversion(g, 'Tarea reabierta'));
     } else {
       // Si tenía un temporizador en marcha, se detiene y se guarda el tiempo que alcanzó a enfocarse
       const s = this.timerPanel.detenerYDescartar(t.id);   // segundos enfocados (0 si no había reloj)
-      if (s >= 1) t.sumarTiempo(s);
+      if (s >= 1) { t.sumarTiempo(s); this.progreso.registrarEnfoque(s); }
       const r = t.completar();
       if (!r.ok) { this.toast(r.motivo); return; }
-      const g = this.progreso.registrarGanancia(r.recompensa.xp, r.recompensa.sucres);
+      const g = this.progreso.otorgar(t.id, r.recompensa.puntos);
       this.toast(textoGanancia(g));
     }
     this.guardar();

@@ -20,7 +20,7 @@ import { escapeHtml, MESES_COMPLETOS } from './ui/Utils.js';
 // =====================================================================
 // Constantes
 // =====================================================================
-const VERSION_APP = '2.1.0';
+const VERSION_APP = '2.2.0';
 const PALETA = ['#5D9C8C', '#D9A441', '#C1573F', '#7B8FC9', '#B06BA8', '#6FA85D', '#D48A3E'];
 const CIRC_ANILLO = 2 * Math.PI * 16;
 const ANCHO_MOVIL = 760;                    // px: por debajo, la barra lateral es un panel superpuesto
@@ -66,6 +66,7 @@ export class UI {
       getHabitoSeleccionado: () => this.habitoSeleccionado(),
       acciones: {
         cerrarMenuPerfil: () => this._alternarMenuPerfil(false),
+        desbloqueado: () => this.desbloqueado,
         alGuardarHabito: (datos, editId) => this._aplicarHabito(datos, editId),
         alGuardarTarea: (datos, editId) => this._aplicarTarea(datos, editId),
         alEliminar: (id, tipo) => this._eliminarItem(id, tipo),
@@ -91,7 +92,7 @@ export class UI {
     this.timerPanel = new TimerPanel({ ...base, getActividadEnPantalla: () => this._actividadEnPantalla() });
     this.bitacora = new BitacoraView({
       ...base, modales: this.modales, timerPanel: this.timerPanel,
-      getHabitoSeleccionado: () => this.habitoSeleccionado()
+      getLista: () => this.lista, esDesbloqueado: () => this.desbloqueado
     });
     this.tareas = new TareasView({ ...base, modales: this.modales, timerPanel: this.timerPanel });
     this.boveda = new BovedaView(base);
@@ -107,10 +108,11 @@ export class UI {
     this._iniciarTema();
     this._iniciarSidebar();
     this._enlazarEventos();
+    this._cerrarDias();
     this.renderTodo();
     // Cada minuto: si cambió el día, se repinta todo (así "Hoy" es siempre el día correcto)
     setInterval(() => {
-      if (hoyStr() !== this.fechaRender) this.renderTodo();
+      if (hoyStr() !== this.fechaRender) { this._cerrarDias(); this.renderTodo(); }
       else this.renderSaludo();
     }, 60000);
   }
@@ -118,7 +120,6 @@ export class UI {
   renderTodo() {
     this.fechaRender = hoyStr();
     this.renderSaludo();
-    this.renderLista();
     this.renderVista();
     this._actualizarMenu();
     this._actualizarNav();
@@ -126,7 +127,7 @@ export class UI {
 
   /** Hábito o tarea cuyo panel de reloj está visible ahora mismo (lo consulta el TimerPanel). */
   _actividadEnPantalla() {
-    if (this.vista === 'bitacora') return this.habitoSeleccionado();
+    if (this.vista === 'bitacora') return this.bitacora.actividadEnfocada();
     if (this.vista === 'tareas') return this.tareas.actividadEnfocada();
     return null;
   }
@@ -155,9 +156,14 @@ export class UI {
   // =====================================================================
   // Helpers de acceso según el modo (normal / privado)
   // =====================================================================
-  get esPrivado() { return this.modo === 'private'; }
+  get esPrivado() { return false; }   // ya no hay "modo privado": es un filtro
   get progreso() { return this.estado.progreso; }
-  get lista() { return this.esPrivado ? this.estado.adicciones : this.estado.habitos; }
+  get lista() { return this.desbloqueado ? [...this.estado.habitos, ...this.estado.adicciones] : this.estado.habitos; }
+  _cerrarDias() {
+    const congelados = this.progreso.revisarDias();
+    this._guardar();
+    if (congelados.length) this._toast(`Un Escudo de Hielo protegió tu racha (${congelados.length} día/s)`);
+  }
   get seleccionadoId() { return this.esPrivado ? this.estado.seleccionadoAdiccion : this.estado.seleccionado; }
   set seleccionadoId(id) {
     if (this.esPrivado) this.estado.seleccionadoAdiccion = id;
@@ -222,16 +228,16 @@ export class UI {
     const badge = this.$('navTasksCount');
     badge.textContent = String(pendientes);
     badge.hidden = pendientes === 0;
-    this.$('navVaultBalance').textContent = `${this.progreso.sucres} Sucres`;
+    this.$('navVaultBalance').textContent = `${this.progreso.chispas} Chispas`;
+    this.$('addBtn').hidden = this.vista === 'boveda';
 
     // El botón principal cambia según la pestaña
     const etiquetas = { bitacora: 'Añadir hábito', tareas: 'Nueva tarea', boveda: 'Nueva recompensa' };
     this.$('addBtnLabel').textContent = privado ? 'Añadir adicción' : etiquetas[this.vista];
 
     // La lista de hábitos de la barra lateral solo tiene sentido en la Bitácora
-    const enBitacora = this.vista === 'bitacora';
-    this.$('listHead').hidden = !enBitacora;
-    this.$('habitList').hidden = !enBitacora;
+    this.$('listHead').hidden = true;
+    this.$('habitList').hidden = true;
   }
 
   /** Botón principal "+": crea hábito, tarea o enfoca el formulario de recompensas. */
@@ -259,15 +265,9 @@ export class UI {
 
   /** Actualiza las partes del menú que dependen del estado (nivel, Sucres, modo privado, tema). */
   _actualizarMenu() {
-    this.$('menuPrivateLabel').textContent = this.esPrivado ? 'Salir del modo privado' : 'Modo privado';
+    this.$('menuPrivateLabel').textContent = this.desbloqueado ? 'Ocultar privados' : 'Mostrar privados';
     this.$('menuChangelog').textContent = `v${VERSION_APP} · Registro de cambios`;
 
-    const n = this.progreso.calcularNivel();
-    this.$('mpLevel').textContent = `Nivel ${n.nivel}`;
-    this.$('mpSucres').textContent = `${this.progreso.sucres} Sucres`;
-    this.$('mpBar').style.width = `${n.porcentaje}%`;
-    this.$('mpXp').textContent = `${n.xpEnNivel} / ${n.xpParaSiguiente} XP`;
-    this.$('sidebarLevel').textContent = `Nv ${n.nivel}`;
     this._actualizarTemaUI();
   }
 
@@ -405,7 +405,7 @@ export class UI {
 
   /** Crea o actualiza un hábito con los datos ya validados por el modal. */
   _aplicarHabito(datos, editId) {
-    const { nombre, emoji, descripcion, etiquetas, modoTiempo, timerMinutos } = datos;
+    const { nombre, emoji, descripcion, etiquetas, modoTiempo, timerMinutos, puntos, privado } = datos;
 
     if (editId) {
       // --- Edición: no se tocan completions, notas ni tiempos registrados ---
@@ -413,6 +413,7 @@ export class UI {
       if (h) {
         h.nombre = nombre;
         h.emoji = emoji;
+        h.puntos = puntos;
         h.descripcion = descripcion;
         h.etiquetas = etiquetas;
         h.modoTiempo = modoTiempo;
@@ -422,12 +423,11 @@ export class UI {
     } else {
       // --- Creación ---
       const nuevo = new Habito({
-        nombre, emoji, descripcion, etiquetas, modoTiempo, timerMinutos,
+        nombre, emoji, descripcion, etiquetas, modoTiempo, timerMinutos, puntos,
         color: PALETA[this.lista.length % PALETA.length],
         fechaCreacion: hoyStr()
       });
-      this.lista.push(nuevo);
-      this.seleccionadoId = nuevo.id;
+      (privado ? this.estado.adicciones : this.estado.habitos).push(nuevo);
     }
 
     this._guardar();
@@ -442,11 +442,10 @@ export class UI {
       this.tareas.olvidar(id);
     } else {
       this.bitacora.olvidar(id);
-      const restantes = this.lista.filter(h => h.id !== id);
-      if (this.esPrivado) this.estado.adicciones = restantes;
-      else this.estado.habitos = restantes;
-      if (this.seleccionadoId === id) this.seleccionadoId = restantes[0] ? restantes[0].id : null;
+      this.estado.habitos = this.estado.habitos.filter(h => h.id !== id);
+      this.estado.adicciones = this.estado.adicciones.filter(h => h.id !== id);
     }
+    this.progreso.revertir(id);   // quita solo lo que dio HOY
     this._guardar();
     this.renderTodo();
   }
@@ -489,21 +488,10 @@ export class UI {
   // Modo privado (el modal del PIN vive en ModalManager)
   // =====================================================================
   /** El PIN fue correcto: entra al modo privado. */
-  _entrarModoPrivado() {
-    this.modo = 'private';
-    this.vista = 'bitacora';   // el modo privado no tiene pestañas
-    this.fraseIdx = Math.floor(Math.random() * FRASES.length);
-    document.documentElement.setAttribute('data-mode', 'private');
-    this.renderTodo();
-  }
-  _salirModoPrivado() {
-    this.modo = 'normal';
-    document.documentElement.removeAttribute('data-mode');
-    this.renderTodo();
-  }
-  /** Opción del menú: entra (pidiendo el PIN) o sale del modo privado. */
+  _entrarModoPrivado() { this.desbloqueado = true; this.renderTodo(); }
+  _salirModoPrivado() { this.desbloqueado = false; this.bitacora.reiniciar(); this.renderTodo(); }
   _alternarModoPrivado() {
-    if (this.esPrivado) this._salirModoPrivado();
+    if (this.desbloqueado) this._salirModoPrivado();
     else this.modales.abrirPin();
   }
 
@@ -523,7 +511,7 @@ export class UI {
     this.timerPanel.descartarTodos();   // los datos cambiaron: relojes limpios
     this.bitacora.reiniciar();
     this.tareas.reiniciar();
-    this._guardar();
+    this._cerrarDias();
     this.renderTodo();
   }
 
@@ -598,7 +586,7 @@ export class UI {
     });
 
     // --- Modo privado: salir y apoyo rápido ---
-    on('lockBtn', 'click', () => this._salirModoPrivado());
+    on('lockBtn', 'click', () => this._alternarModoPrivado());
     on('supportBtn', 'click', () => this.modales.abrirApoyo());
 
     // --- Botón principal (+): hábito, tarea o recompensa según la pestaña ---

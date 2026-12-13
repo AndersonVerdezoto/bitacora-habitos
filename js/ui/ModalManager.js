@@ -173,7 +173,10 @@ export class ModalManager {
     this.$('habitFormError').textContent = '';
 
     // El seguimiento de tiempo solo existe en modo normal
-    this.$('habitModeSection').hidden = privado;
+    this.$('habitModeSection').hidden = false;
+    this.$('habitPuntos').value = habito ? habito.puntos : 10;
+    this.$('habitPrivado').checked = false;
+    this.$('habitPrivadoRow').hidden = !!habito || !this.acciones.desbloqueado();
     const minutos = habito && habito.timerMinutos > 0 ? habito.timerMinutos : MINUTOS_POR_DEFECTO;
     this._elegirMinutos(minutos);
     this.$('habitCustomMin').value = MINUTOS_RAPIDOS.includes(minutos) ? '' : minutos;
@@ -252,7 +255,8 @@ export class ModalManager {
 
     const editId = this.habitoEditId;
     this.cerrarHabito();
-    this.acciones.alGuardarHabito({ nombre, emoji, descripcion, etiquetas, modoTiempo, timerMinutos }, editId);
+    this.acciones.alGuardarHabito({ nombre, emoji, descripcion, etiquetas, modoTiempo, timerMinutos,
+      puntos: Number(this.$('habitPuntos').value), privado: this.$('habitPrivado').checked }, editId);
   }
 
   // =====================================================================
@@ -388,7 +392,7 @@ export class ModalManager {
     if (puede) {
       btn.innerHTML = hecho
         ? `${icono('check', 16)}<span>Completado · toca para desmarcar</span>`
-        : `<span>Marcar como completado</span><span class="btn-reward">+${r.xp} XP · +${r.sucres} Sucres</span>`;
+        : `<span>Marcar como completado</span><span class="btn-reward">+${r.puntos} Chispas</span>`;
     } else {
       btn.innerHTML = hecho
         ? `${icono('check', 16)}<span>Completado</span>`
@@ -462,19 +466,10 @@ export class ModalManager {
     this.$('profileStatusInput').value = estado || '';
     this.$('profileAvatarBig').textContent = (nombre || 'A').trim().charAt(0).toUpperCase() || 'A';
 
-    // Estadísticas globales (hábitos + adicciones)
-    let mejorGlobal = 0, totalGlobal = 0;
-    [...this.estado.habitos, ...this.estado.adicciones].forEach(h => {
-      const r = h.calcularRacha();
-      mejorGlobal = Math.max(mejorGlobal, r.mejor);
-      totalGlobal += r.total;
-    });
-
-    const seleccionado = this.habitoSeleccionado();
-    const rango = seleccionado ? seleccionado.obtenerRango() : Habito.rangoPara(0);
-    this.$('profileRank').innerHTML = `${icono(rango.icono, 16)}<span>${rango.label}</span>`;
-    this.$('profileBestStreak').textContent = `${mejorGlobal} día${mejorGlobal === 1 ? '' : 's'}`;
-    this.$('profileTotalDays').textContent = totalGlobal;
+    const p = this.estado.progreso;
+    this.$('profileRank').textContent = `${p.racha()} días`;
+    this.$('profileBestStreak').textContent = `${p.mejorRacha()} días`;
+    this.$('profileTotalDays').textContent = Object.keys(p.dias).filter(f => p.esActivo(f)).length;
     this.$('profileBackdrop').hidden = false;
   }
 

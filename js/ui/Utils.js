@@ -24,16 +24,10 @@ export function fechaCorta(iso) {
   return `${Number(d)} ${MESES[Number(m) - 1]}`;
 }
 
-/** "+15 XP · +15 Sucres" (y "¡Nivel 3!" si subió de nivel). */
 export function textoGanancia(g) {
-  let texto = `+${g.xp} XP · +${g.sucres} Sucres`;
-  if (g.subioNivel) texto += ` · ¡Nivel ${g.nivelDespues}!`;
-  return texto;
+  return `+${g.puntos} Chispas` + (g.escudosGanados ? ' · ¡Ganaste un Escudo de Hielo!' : '');
 }
 
-/** "Desmarcado · −15 XP · −15 Sucres" (y el nivel si bajó). */
-export function textoReversion(g, prefijo) {
-  let texto = `${prefijo} · −${g.xp} XP · −${g.sucres} Sucres`;
-  if (g.bajoNivel) texto += ` · Nivel ${g.nivelDespues}`;
-  return texto;
+export function textoReversion(puntos, prefijo) {
+  return `${prefijo} · −${puntos} Chispas`;
 }
