@@ -78,13 +78,11 @@
                 <button type="button" id="themeDark" data-tema="dark">Oscuro</button>
               </div>
             </div>
-            <button class="menu-item" id="menuPrivate" type="button" role="menuitem">
-              <span class="ico" data-icono="lock"></span><span id="menuPrivateLabel">Modo privado</span>
-            </button>
+            
 
             <div class="menu-sep"></div>
 
-            <button class="menu-version" id="menuChangelog" type="button">v2.1.0 · Registro de cambios</button>
+            <button class="menu-version" id="menuChangelog" type="button">v2.2.0 · Registro de cambios</button>
           </div>
         </div>
 
@@ -107,7 +105,7 @@
         </button>
         <button type="button" class="nav-tab" data-vista="boveda">
           <span class="ico" data-icono="vault"></span><span class="nav-label">Bóveda</span>
-          <span class="nav-meta mono" id="navVaultBalance">0 Chispas</span>
+          <span class="nav-meta mono" id="navVaultBalance">0 pts</span>
         </button>
       </nav>
 
@@ -252,13 +250,13 @@
       <div class="field-label">Prioridad</div>
       <div class="prio-grid" id="prioGrid" role="radiogroup" aria-label="Prioridad">
         <button type="button" class="prio-card prio-baja" data-prio="baja" role="radio" aria-checked="false">
-          <span class="ico" data-icono="flag" data-tam="16"></span><b>Baja</b><small>10 Chispas</small>
+          <span class="ico" data-icono="flag" data-tam="16"></span><b>Baja</b><small>10 pts</small>
         </button>
         <button type="button" class="prio-card prio-media" data-prio="media" role="radio" aria-checked="true">
-          <span class="ico" data-icono="flag" data-tam="16"></span><b>Media</b><small>10 Chispas</small>
+          <span class="ico" data-icono="flag" data-tam="16"></span><b>Media</b><small>10 pts</small>
         </button>
         <button type="button" class="prio-card prio-alta" data-prio="alta" role="radio" aria-checked="false">
-          <span class="ico" data-icono="flag" data-tam="16"></span><b>Alta</b><small>20 Chispas</small>
+          <span class="ico" data-icono="flag" data-tam="16"></span><b>Alta</b><small>20 pts</small>
         </button>
       </div>
 
@@ -330,14 +328,20 @@
   <!-- ================= Modal: PIN ================= -->
   <div class="modal-backdrop" id="pinBackdrop" hidden>
     <div class="modal">
-      <h3>Apartado reservado</h3>
-      <p>Ingresa el PIN para continuar.</p>
-      <input class="pin-input mono" id="pinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4"
-        autocomplete="off">
-      <div class="pin-error" id="pinError">PIN incorrecto.</div>
+      <h3>Privados</h3>
+      <p id="pinTexto"></p>
+      <div class="rosa" id="pinPad">
+        <button type="button" data-dir="N" aria-label="Norte">◆</button>
+        <button type="button" data-dir="O" aria-label="Oeste">◆</button>
+        <button type="button" data-dir="E" aria-label="Este">◆</button>
+        <button type="button" data-dir="S" aria-label="Sur">◆</button>
+        <button type="button" id="pinLimpiar" aria-label="Limpiar">↺</button>
+      </div>
+      <div class="rosa-puntos" id="pinPuntos" aria-live="polite"></div>
+      <div class="pin-error" id="pinError"></div>
       <div class="modal-actions" style="margin-top:16px;">
         <button class="btn-cancel" id="pinCancel" type="button">Cancelar</button>
-        <button class="btn-primary" id="pinConfirm" type="button">Entrar</button>
+        <button class="btn-primary" id="pinConfirm" type="button">Confirmar</button>
       </div>
     </div>
   </div>
@@ -402,6 +406,8 @@
           <input class="discord-input" id="profileStatusInput" maxlength="40" placeholder="Ej. En operación activa">
         </div>
       </div>
+
+      <button class="discord-btn" id="secuenciaBtn" type="button" style="margin-bottom:12px">Cambiar secuencia de Privados</button>
 
       <div class="discord-summary">
         <div class="discord-stat"><span class="ds-label">Racha global actual</span><span class="ds-value"

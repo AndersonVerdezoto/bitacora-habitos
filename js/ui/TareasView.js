@@ -93,7 +93,7 @@ export class TareasView {
       <div class="habit-header">
         <div class="habit-title-block">
           <div class="title-group"><h2>Tareas</h2></div>
-          <p class="habit-desc">Completar una tarea da 10 Chispas (20 si es de prioridad alta).</p>
+          <p class="habit-desc">Completar una tarea da 10 pts (20 si es de prioridad alta).</p>
         </div>
       </div>
       ${enfoqueHtml}

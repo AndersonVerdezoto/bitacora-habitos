@@ -1,6 +1,7 @@
 // js/ui/BitacoraView.js
 // Mapa de calor global + lista compacta de hábitos. Los datos los recibe desde UI.js.
 import { hoyStr, formatearFecha } from '../Habito.js';
+import { hoguera } from './Icons.js';
 import { escapeHtml, MESES, textoGanancia, textoReversion, fechaCorta } from './Utils.js';
 
 export class BitacoraView {
@@ -45,7 +46,8 @@ export class BitacoraView {
     if (!this.diaVisto) return '';
     const notas = this.getLista().filter(h => h.obtenerNota(this.diaVisto))
       .map(h => `<p class="habit-desc"><b>${escapeHtml(h.nombre)}:</b> ${escapeHtml(h.obtenerNota(this.diaVisto))}</p>`).join('');
-    return `<div class="day-notes"><b>${fechaCorta(this.diaVisto)}</b>${notas || '<p class="habit-desc">Sin notas.</p>'}</div>`;
+    return `<div class="day-notes"><b>${fechaCorta(this.diaVisto)}</b>
+      <button type="button" class="row-btn" data-accion="cerrar-notas" title="Cerrar" aria-label="Cerrar notas">×</button>${notas || '<p class="habit-desc">Sin notas.</p>'}</div>`;
   }
 
   _fila(h) {
@@ -67,20 +69,23 @@ export class BitacoraView {
   render() {
     const panel = this.$('mainPanel');
     const lista = this.getLista(), foco = this.actividadEnfocada();
+    const scroll = panel.querySelector('.heatmap-scroll')?.scrollLeft || 0;
     panel.innerHTML = `
-      <div class="habit-header"><h2>Racha: ${this.progreso.racha()} días</h2>
+      <div class="habit-header"><div class="title-group">${hoguera(this.progreso.puntosDia(), 40)}<h2>Racha: ${this.progreso.racha()} días</h2></div>
         <span class="year-label mono">Hoy ${this.progreso.puntosDia()} pts · Escudos ${this.progreso.escudos}</span></div>
       ${this._mapa()}${this._notas()}
       ${foco ? this.timerPanel.html(foco) : ''}
       <div class="task-list">${lista.map(h => this._fila(h)).join('') || '<div class="task-empty">Añade tu primer hábito.</div>'}</div>
       ${this.esDesbloqueado() ? '<button type="button" class="chip-btn" data-accion="apoyo">Apoyo rápido</button>' : ''}`;
+    panel.querySelector('.heatmap-scroll').scrollLeft = scroll;
     if (foco) this.timerPanel.enlazar(foco);
 
     panel.onclick = (e) => {
       const celda = e.target.closest('.cell[data-date]');
-      if (celda) { this.diaVisto = celda.dataset.date; this.render(); return; }
+      if (celda) { this.diaVisto = this.diaVisto === celda.dataset.date ? null : celda.dataset.date; this.render(); return; }
       const accion = e.target.closest('[data-accion]')?.dataset.accion;
       if (accion === 'apoyo') return this.modales.abrirApoyo();
+      if (accion === 'cerrar-notas') { this.diaVisto = null; return this.render(); }
       const h = lista.find(x => x.id === e.target.closest('[data-id]')?.dataset.id);
       if (!accion || !h) return;
       if (accion === 'marcar') this.alternarHoy(h);

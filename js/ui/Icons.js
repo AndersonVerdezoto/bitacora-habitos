@@ -3,6 +3,8 @@
 // Cada clave de ICONOS guarda solo el contenido interno del <svg>; icono() lo envuelve.
 // Las claves de rangos (inicio, impulso, constancia...) coinciden con "icono" en Habito.js.
 
+import { MINIMO_DIARIO } from '../ProgresoManager.js';
+
 export const ICONOS = {
   // Interfaz
   sidebar: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
@@ -50,4 +52,15 @@ export const ICONOS = {
 /** Devuelve el SVG (como texto) de un icono. Hereda el color del texto con currentColor. */
 export function icono(nombre, tam = 18) {
   return `<svg class="icono" viewBox="0 0 24 24" width="${tam}" height="${tam}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[nombre] || ''}</svg>`;
+}
+
+/** Hoguera según los puntos de HOY: apagada, activa (mínimo) o intensa (más del mínimo). */
+export function hoguera(puntos, tam = 40) {
+  const estado = puntos > MINIMO_DIARIO ? 'intensa' : puntos === MINIMO_DIARIO ? 'activa' : 'apagada';
+  const llama = {
+    apagada: '<path d="M12 14c-2-2 2-3 0-6" stroke="#8A7F6E" stroke-width="1.4" fill="none"/>',
+    activa: '<path d="M12 6c1 3 4 4 4 7a4 4 0 0 1-8 0c0-2 1-3 2-3 0 1 .5 1.500 1.500 1.500C11 9 11 8 12 6Z" fill="#D9A441"/>',
+    intensa: '<path d="M12 1c1 4 7 6 7 12a7 6 0 0 1-14 0c0-3 1-5 3-6 0 2 1 3 2 3-1-4 0-6 2-9Z" fill="#E8682F"/><path d="M12 10c2 2 3 3 3 5a3 3 0 0 1-6 0c0-2 2-3 3-5Z" fill="#FFD166"/>'
+  }[estado];
+  return `<svg viewBox="0 0 24 24" width="${tam}" height="${tam}" role="img" aria-label="Hoguera ${estado}"><title>Hoguera ${estado}</title>${llama}<path d="M5 19l14 3M19 19L5 22" stroke="#9A6B45" stroke-width="2.2" stroke-linecap="round"/></svg>`;
 }

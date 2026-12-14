@@ -77,6 +77,28 @@ export class StorageManager {
     return estado;
   }
 
+  // ---------- Secuencia de Privados (solo se guarda "sal:hash") ----------
+
+  static CLAVE_SECUENCIA = 'anderson-habit-tracker-v2.2-secuencia';   // no viaja en los respaldos
+
+  static async _hash(sal, secuencia) {
+    const bytes = new TextEncoder().encode(`${sal}:${secuencia.join('')}`);
+    const hash = await crypto.subtle.digest('SHA-256', bytes);
+    return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  static haySecuencia() { return !!localStorage.getItem(StorageManager.CLAVE_SECUENCIA); }
+
+  static async guardarSecuencia(secuencia) {
+    const sal = crypto.randomUUID();      // sal: valor al azar para que el hash no sea predecible
+    localStorage.setItem(StorageManager.CLAVE_SECUENCIA, `${sal}:${await StorageManager._hash(sal, secuencia)}`);
+  }
+
+  static async verificarSecuencia(secuencia) {
+    const [sal, hash] = (localStorage.getItem(StorageManager.CLAVE_SECUENCIA) || '').split(':');
+    return !!hash && hash === await StorageManager._hash(sal, secuencia);
+  }
+
   // ---------- Tema (claro/oscuro) ----------
 
   static cargarTema() {

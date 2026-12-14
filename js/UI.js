@@ -67,6 +67,7 @@ export class UI {
       acciones: {
         cerrarMenuPerfil: () => this._alternarMenuPerfil(false),
         desbloqueado: () => this.desbloqueado,
+        avisar: (texto) => this._toast(texto),
         alGuardarHabito: (datos, editId) => this._aplicarHabito(datos, editId),
         alGuardarTarea: (datos, editId) => this._aplicarTarea(datos, editId),
         alEliminar: (id, tipo) => this._eliminarItem(id, tipo),
@@ -109,6 +110,7 @@ export class UI {
     this._iniciarSidebar();
     this._enlazarEventos();
     this._cerrarDias();
+    this._iniciarAutoBloqueo();
     this.renderTodo();
     // Cada minuto: si cambió el día, se repinta todo (así "Hoy" es siempre el día correcto)
     setInterval(() => {
@@ -228,7 +230,7 @@ export class UI {
     const badge = this.$('navTasksCount');
     badge.textContent = String(pendientes);
     badge.hidden = pendientes === 0;
-    this.$('navVaultBalance').textContent = `${this.progreso.chispas} Chispas`;
+    this.$('navVaultBalance').textContent = `${this.progreso.chispas} pts`;
     this.$('addBtn').hidden = this.vista === 'boveda';
 
     // El botón principal cambia según la pestaña
@@ -265,7 +267,6 @@ export class UI {
 
   /** Actualiza las partes del menú que dependen del estado (nivel, Sucres, modo privado, tema). */
   _actualizarMenu() {
-    this.$('menuPrivateLabel').textContent = this.desbloqueado ? 'Ocultar privados' : 'Mostrar privados';
     this.$('menuChangelog').textContent = `v${VERSION_APP} · Registro de cambios`;
 
     this._actualizarTemaUI();
@@ -297,7 +298,7 @@ export class UI {
     } else if (this.vista === 'tareas') {
       sub.textContent = 'Tareas puntuales: se hacen una vez y dan recompensa.';
     } else if (this.vista === 'boveda') {
-      sub.textContent = 'Canjea tus Sucres por recompensas que tú mismo defines.';
+      sub.textContent = 'Tu progreso acumulado y escudos de protección.';
     } else {
       sub.textContent = 'Registra tus hábitos, un día a la vez.';
     }
@@ -488,8 +489,28 @@ export class UI {
   // Modo privado (el modal del PIN vive en ModalManager)
   // =====================================================================
   /** El PIN fue correcto: entra al modo privado. */
-  _entrarModoPrivado() { this.desbloqueado = true; this.renderTodo(); }
-  _salirModoPrivado() { this.desbloqueado = false; this.bitacora.reiniciar(); this.renderTodo(); }
+  _entrarModoPrivado() { this.desbloqueado = true; this._reiniciarInactividad(); this.renderTodo(); }
+  _salirModoPrivado() {
+    if (!this.desbloqueado) return;
+    clearTimeout(this._inactividad);
+    // Cierra ventanas abiertas y borra los textos que pudieran quedar en ellas
+    document.querySelectorAll('.modal-backdrop:not([hidden])').forEach(m => m.click());
+    ['habitNameInput', 'habitDescInput', 'habitTagsInput', 'dayNoteInput', 'exportTextarea'].forEach(id => { this.$(id).value = ''; });
+    this.$('modalText').textContent = '';
+    this.desbloqueado = false;
+    this.bitacora.reiniciar();
+    this.renderTodo();
+  }
+  _reiniciarInactividad() {
+    clearTimeout(this._inactividad);
+    if (this.desbloqueado) this._inactividad = setTimeout(() => this._salirModoPrivado(), 90000);
+  }
+  _iniciarAutoBloqueo() {
+    ['pointerdown', 'pointermove', 'keydown', 'wheel'].forEach(ev =>
+      document.addEventListener(ev, () => this._reiniciarInactividad(), { passive: true }));
+    window.addEventListener('blur', () => this._salirModoPrivado());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this._salirModoPrivado(); });
+  }
   _alternarModoPrivado() {
     if (this.desbloqueado) this._salirModoPrivado();
     else this.modales.abrirPin();
@@ -564,11 +585,14 @@ export class UI {
       if (!e.target.closest('.profile-wrap')) this._alternarMenuPerfil(false);   // clic fuera cierra el menú
     });
     on('menuProfile', 'click', () => { this._alternarMenuPerfil(false); this.modales.abrirPerfil(); });
-    on('menuExport', 'click', () => { this._alternarMenuPerfil(false); this.modales.abrirExportar(); });
+    on('menuExport', 'click', () => { this._alternarMenuPerfil(false); 
+      // El respaldo incluye los privados en texto plano: exige desbloquear antes
+      if (this.estado.adicciones.length && !this.desbloqueado) this._toast('Desbloquea Privados para exportar');
+      else this.modales.abrirExportar();
+    });
     on('menuImport', 'click', () => { this._alternarMenuPerfil(false); this.modales.abrirImportar(); });
     on('themeLight', 'click', () => this._aplicarTema('light'));
     on('themeDark', 'click', () => this._aplicarTema('dark'));
-    on('menuPrivate', 'click', () => { this._alternarMenuPerfil(false); this._alternarModoPrivado(); });
     on('menuChangelog', 'click', () => { this._alternarMenuPerfil(false); this.modales.abrirChangelog(); });
 
     // Escape: cierra el menú y, si no hay menú, el último modal abierto

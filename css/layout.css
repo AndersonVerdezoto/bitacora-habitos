@@ -64,7 +64,7 @@
 .app[data-sidebar="collapsed"] .main { margin-left: 0; }
 
 .main-inner {
-  max-width: 980px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 4px 28px 48px;
   display: flex; flex-direction: column; gap: 18px;

@@ -17,7 +17,8 @@ import { escapeHtml, escapeRegExp, MESES_COMPLETOS } from './Utils.js';
 // =====================================================================
 // Constantes (solo las usan los modales)
 // =====================================================================
-const PIN = '2006';
+const TECLAS = { ArrowUp: 'N', ArrowLeft: 'O', ArrowDown: 'S', ArrowRight: 'E' };
+const PASOS = { entrar: 'Introduce la secuencia', actual: 'Secuencia actual', nueva: 'Nueva secuencia (4 a 12)', repetir: 'Repítela' };
 const MINUTOS_RAPIDOS = [15, 25, 45, 60];   // chips de la cuenta regresiva
 const MINUTOS_MAX = 600;
 const MINUTOS_POR_DEFECTO = 25;
@@ -26,6 +27,17 @@ const MAX_LARGO_ETIQUETA = 20;
 
 /** Historial de versiones que se muestra en el modal "Registro de cambios". */
 const CHANGELOG = [
+  {
+    version: 'v2.2.0', titulo: 'Menos es más',
+    cambios: [
+      'Mapa Global: un solo mapa de calor para todo el año y hábitos en lista compacta.',
+      'Puntos en lugar de XP, niveles y Sucres, con un mínimo diario para la racha.',
+      'Hoguera: cada 100 pts completas un ciclo y ves tu llama del día.',
+      'Escudos de Hielo: hasta 2, protegen la racha automáticamente.',
+      'Privados: un candado muestra u oculta esos hábitos en la misma lista.',
+      'Desbloqueo con secuencia de direcciones y auto-bloqueo.'
+    ]
+  },
   {
     version: 'v2.1.0', titulo: 'Progresión, Tareas y Bóveda',
     cambios: [
@@ -392,7 +404,7 @@ export class ModalManager {
     if (puede) {
       btn.innerHTML = hecho
         ? `${icono('check', 16)}<span>Completado · toca para desmarcar</span>`
-        : `<span>Marcar como completado</span><span class="btn-reward">+${r.puntos} Chispas</span>`;
+        : `<span>Marcar como completado</span><span class="btn-reward">+${r.puntos} pts</span>`;
     } else {
       btn.innerHTML = hecho
         ? `${icono('check', 16)}<span>Completado</span>`
@@ -439,21 +451,53 @@ export class ModalManager {
   // =====================================================================
   // Modal: PIN (modo privado)
   // =====================================================================
-  abrirPin() {
-    this.$('pinInput').value = '';
-    this.$('pinError').classList.remove('show');
+  abrirPin(cambiar = false) {
+    this.cambiando = cambiar;
+    this._paso(!this.storage.haySecuencia() ? 'nueva' : (cambiar ? 'actual' : 'entrar'));
     this.$('pinBackdrop').hidden = false;
-    setTimeout(() => this.$('pinInput').focus(), 50);
+    document.activeElement?.blur();     // que Enter no vuelva a pulsar el botón anterior
   }
 
-  cerrarPin() { this.$('pinBackdrop').hidden = true; }
+  cerrarPin() {
+    this.$('pinBackdrop').hidden = true;
+    this.secuencia = [];
+    this.primera = null;
+  }
 
-  _probarPin() {
-    if (this.$('pinInput').value.trim() === PIN) {
+  _paso(paso, error = '') {
+    this.paso = paso;
+    this.secuencia = [];
+    this.$('pinTexto').textContent = PASOS[paso];
+    this.$('pinError').textContent = error;
+    this.$('pinError').classList.toggle('show', !!error);
+    this._puntos();
+  }
+
+  _puntos() { this.$('pinPuntos').textContent = '●'.repeat(this.secuencia.length); }
+
+  _pulsar(dir) {
+    if (this.secuencia.length < 12) this.secuencia.push(dir);
+    this._puntos();
+  }
+
+  async _probarPin() {
+    const sec = [...this.secuencia], paso = this.paso;
+    if (paso === 'entrar' || paso === 'actual') {
+      if (!await this.storage.verificarSecuencia(sec)) return this._paso(paso, 'Secuencia incorrecta.');
+      if (paso === 'actual') return this._paso('nueva');
       this.cerrarPin();
       this.acciones.alEntrarModoPrivado();
+    } else if (paso === 'nueva') {
+      if (sec.length < 4) return this._paso('nueva', 'Usa al menos 4 direcciones.');
+      this._paso('repetir');
+      this.primera = sec.join('');
     } else {
-      this.$('pinError').classList.add('show');
+      if (sec.join('') !== this.primera) return this._paso('nueva', 'No coinciden. Empieza de nuevo.');
+      await this.storage.guardarSecuencia(sec);
+      const entrar = !this.cambiando;
+      this.cerrarPin();
+      this.acciones.avisar('Secuencia guardada');
+      if (entrar) this.acciones.alEntrarModoPrivado();
     }
   }
 
@@ -576,7 +620,17 @@ export class ModalManager {
     on('pinCancel', 'click', () => this.cerrarPin());
     cerrarAlFondo('pinBackdrop', () => this.cerrarPin());
     on('pinConfirm', 'click', () => this._probarPin());
-    enterEjecuta('pinInput', () => this._probarPin());
+    on('pinLimpiar', 'click', () => this._paso(this.paso));
+    on('pinPad', 'click', (e) => { const b = e.target.closest('[data-dir]'); if (b) this._pulsar(b.dataset.dir); });
+    on('secuenciaBtn', 'click', () => { this.cerrarPerfil(); this.abrirPin(true); });
+    document.addEventListener('keydown', (e) => {
+      if (this.$('pinBackdrop').hidden) return;
+      if (TECLAS[e.key]) this._pulsar(TECLAS[e.key]);
+      else if (e.key === 'Backspace') this._paso(this.paso);
+      else if (e.key === 'Enter' && e.target.id !== 'pinCancel') this._probarPin();
+      else return;
+      e.preventDefault();
+    });
 
     // --- Apoyo rápido ---
     on('supportClose', 'click', () => this.cerrarApoyo());

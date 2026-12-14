@@ -25,9 +25,9 @@ export function fechaCorta(iso) {
 }
 
 export function textoGanancia(g) {
-  return `+${g.puntos} Chispas` + (g.escudosGanados ? ' · ¡Ganaste un Escudo de Hielo!' : '');
+  return `+${g.puntos} pts` + (g.escudosGanados ? ' · ¡Ganaste un Escudo de Hielo!' : '');
 }
 
 export function textoReversion(puntos, prefijo) {
-  return `${prefijo} · −${puntos} Chispas`;
+  return `${prefijo} · −${puntos} pts`;
 }

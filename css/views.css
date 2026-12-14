@@ -281,3 +281,14 @@
 .heatmap .cell[data-date] { cursor: pointer; }
 .cell.frozen { background: #7CC4E8; border-color: #7CC4E8; }
 .day-notes { margin: 12px 0; }
+
+/* ---------- Rosa de los vientos ---------- */
+.rosa { display: grid; grid-template-areas: ". n ." "o c e" ". s ."; grid-template-columns: repeat(3, 52px); grid-auto-rows: 52px; gap: 6px; justify-content: center; }
+.rosa button { border-radius: 50%; border: 1px solid var(--line); background: var(--surface-2); color: var(--text-dim); cursor: pointer; }
+.rosa button:active { transform: scale(.94); }
+.rosa [data-dir="N"] { grid-area: n; }
+.rosa [data-dir="O"] { grid-area: o; }
+.rosa [data-dir="E"] { grid-area: e; }
+.rosa [data-dir="S"] { grid-area: s; }
+.rosa #pinLimpiar { grid-area: c; background: transparent; border-color: transparent; }
+.rosa-puntos { min-height: 20px; margin-top: 10px; text-align: center; letter-spacing: 4px; color: var(--accent); }
