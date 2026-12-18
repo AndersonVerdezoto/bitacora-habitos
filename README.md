@@ -1,29 +1,112 @@
+<div align="center">
+
 # Bitácora de Hábitos
 
-Aplicación local-first de seguimiento de hábitos, gestión de tareas puntuales y enfoque diario diseñada con estética minimalista para escritorio Linux.
+**Seguimiento de hábitos, tareas y enfoque diario. Local, privado y sin cuentas.**
 
-## Características principales
+![Versión](https://img.shields.io/badge/versión-v2.2.0-5D9C8C?style=flat-square)
+![Licencia](https://img.shields.io/badge/licencia-GPL%20v3-blue?style=flat-square)
+![JavaScript](https://img.shields.io/badge/JavaScript-ES%20Modules-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
+![Plataforma](https://img.shields.io/badge/plataforma-Linux-FCC624?style=flat-square&logo=linux&logoColor=black)
+![Datos](https://img.shields.io/badge/datos-100%25%20locales-2A2420?style=flat-square)
 
-* **Mapa de calor global:** Visualización anual unificada de constancia diaria con notas contextuales por día (indicador discreto en la esquina y resumen desplegable al tocar cada fecha).
-* **Integridad estricta:** Candado temporal que únicamente permite registrar el día en curso, evitando la alteración retroactiva de rachas.
-* **Hoguera y Escudos de Hielo:** Sistema unificado de puntos diarios (`pts`) que reemplaza XP, niveles y Sucres. Cada ciclo de 100 pts completa la hoguera y otorga hasta 2 escudos automáticos para proteger la racha.
-* **Tareas y temporizador de enfoque:** Gestión de pendientes con prioridad (10 o 20 pts), cuenta regresiva y cronómetro integrados mediante Web Audio API.
-* **Privacidad y almacenamiento local:** Persistencia sin conexión (`localStorage`) con exportación e importación de respaldos en JSON, filtro de hábitos privados en la misma vista, desbloqueo por secuencia cardinal (hash SHA-256) y auto-bloqueo tras 90 segundos de inactividad o al perder el foco.
+</div>
 
-## Arquitectura del proyecto
+![Captura de la Bitácora](docs/captura.png)
 
-Construido con HTML5, CSS3 modular y JavaScript (ES Modules) aplicando principios SOLID, herencia y polimorfismo:
+Bitácora es una aplicación de escritorio para llevar tus hábitos día a día. Todo se guarda en tu propio equipo (sin servidores, sin registro, sin internet) y está pensada para ser simple: marcas lo que hiciste hoy, ves tu constancia en un solo mapa y la app te premia por no rendirte.
 
-* `js/Actividad.js`: Clase base abstracta para actividades registrables.
-* `js/Habito.js` y `js/Tarea.js`: Especializaciones polimórficas con reglas propias de puntuación y validación de fechas.
-* `js/ProgresoManager.js`: Motor de racha global, contabilidad de puntos diarios, Hoguera y Escudos de Hielo.
-* `js/StorageManager.js`: Capa de persistencia, respaldos y migración de datos.
-* `js/UI.js`: Coordinador principal de la interfaz, control de sesiones y auto-bloqueo.
-* `js/ui/`: Vistas desacopladas (`BitacoraView`, `TareasView`, `BovedaView`), gestión de modales (`ModalManager`), panel de temporizador (`TimerPanel`), iconos y utilidades.
+---
 
-## Ejecución en Linux
+## Características
+
+- **Mapa de calor global.** Un único calendario anual con tu constancia diaria. Los días con notas llevan un punto en la esquina; al tocar una fecha se despliega el resumen agrupado por hábito.
+- **Integridad estricta.** Solo se puede registrar el día en curso. No hay forma de editar el pasado ni inflar rachas.
+- **Hoguera y Escudos de Hielo.** Cada hábito o tarea suma puntos (`pts`). Al llegar al mínimo diario mantienes tu racha global, y cada 100 pts completas la hoguera y ganas un escudo (máximo 2) que protege automáticamente un día fallado. Esos días aparecen en azul hielo en el mapa.
+- **Tareas con prioridad.** Pendientes puntuales que dan 10 pts (20 pts si son de prioridad alta).
+- **Temporizador de enfoque.** Cuenta regresiva o cronómetro libre por actividad, con aviso sonoro suave (Web Audio API, sin archivos externos).
+- **Hábitos privados.** Se muestran u ocultan en la misma lista y se desbloquean con una secuencia de 4 direcciones (se guarda solo su hash SHA-256). Se bloquean solos tras 90 segundos de inactividad o al perder el foco de la ventana.
+- **Respaldos.** Exporta e importa todo tu historial como texto JSON.
+- **Tema claro y oscuro.**
+
+## Cómo se puntúa
+
+| Acción | Puntos |
+| --- | --- |
+| Completar un hábito | Configurable por hábito (por ejemplo 5 o 10 pts) |
+| Completar una tarea | 10 pts (20 pts si es prioridad alta) |
+| Mínimo diario para mantener la racha | 10 pts |
+| Cada 100 pts acumulados | 1 Escudo de Hielo (máximo 2) |
+
+## Arquitectura
+
+HTML5, CSS3 modular y JavaScript puro con ES Modules, sin frameworks ni dependencias. El código aplica herencia y polimorfismo, y separa los datos de la interfaz.
+
+```text
+bitacora-habitos/
+├── index.html
+├── iniciar.sh              # Lanza la app en ventana propia (Linux)
+├── css/
+│   ├── tokens.css          # Variables, temas claro/oscuro, base global
+│   ├── layout.css          # Barra lateral, saludo, estructura
+│   ├── components.css      # Botones, modales, toast, temporizador
+│   └── views.css           # Mapa de calor, tareas, bóveda
+└── js/
+    ├── main.js             # Punto de entrada
+    ├── UI.js               # Coordinador de la interfaz y auto-bloqueo
+    ├── Actividad.js        # Clase base abstracta
+    ├── Habito.js           # Hábito (hereda de Actividad)
+    ├── Tarea.js            # Tarea (hereda de Actividad)
+    ├── ProgresoManager.js  # Racha global, puntos, Hoguera y Escudos
+    ├── StorageManager.js   # Persistencia, respaldos y migración
+    ├── Timer.js            # Reloj reutilizable
+    └── ui/                 # Vistas, modales, reloj, iconos y utilidades
+```
+
+## Instalación y ejecución (Linux)
+
+**Requisitos:** Python 3 y un navegador moderno.
 
 1. Clona el repositorio:
-```bash
-git clone [https://github.com/AndersonVerdezoto/bitacora-habitos.git](https://github.com/AndersonVerdezoto/bitacora-habitos.git)
-cd bitacora-habitos
+
+   ```bash
+   git clone https://github.com/AndersonVerdezoto/bitacora-habitos.git
+   cd bitacora-habitos
+   ```
+
+2. Inicia un servidor local y abre la app en el navegador:
+
+   ```bash
+   python3 -m http.server 8765
+   ```
+
+   Luego entra a [http://localhost:8765](http://localhost:8765).
+
+   > La app usa ES Modules, por eso **no funciona abriendo `index.html` con doble clic**: el navegador bloquea los módulos desde `file://`. Siempre necesita el servidor local.
+
+3. *(Opcional)* Para abrirla como ventana de aplicación, usa el script incluido. Está escrito para Brave instalado con Flatpak; ajusta la ruta `DIR` y el navegador a tu equipo:
+
+   ```bash
+   chmod +x iniciar.sh
+   ./iniciar.sh
+   ```
+
+## Tus datos
+
+Todo vive en el `localStorage` de tu navegador. Si cambias de equipo o limpias los datos del navegador, los pierdes, así que usa **Perfil → Exportar respaldo** de vez en cuando y guarda el texto en un lugar seguro. Para recuperarlo, usa **Importar respaldo**.
+
+## Hoja de ruta
+
+- [x] Arquitectura modular con ES Modules y vistas separadas
+- [x] Sistema de puntos, Hoguera y Escudos de Hielo
+- [x] Hábitos privados con secuencia y auto-bloqueo
+- [ ] Empaquetado nativo para Linux con Tauri
+- [ ] Distribución en formato Flatpak
+
+## Licencia
+
+Distribuido bajo la licencia **GNU GPL v3.0**. Consulta el archivo [`LICENSE`](LICENSE) para más detalles.
+
+## Autor
+
+Desarrollado por **Anderson Verdezoto** · [@AndersonVerdezoto](https://github.com/AndersonVerdezoto)
