@@ -4,38 +4,26 @@ Aplicación local-first de seguimiento de hábitos, gestión de tareas puntuales
 
 ## Características principales
 
-* **Mapa de calor anual:** Visualización de constancia diaria con sistema de rangos progresivos y notas contextuales por día.
+* **Mapa de calor global:** Visualización anual unificada de constancia diaria con notas contextuales por día (indicador discreto en la esquina y resumen desplegable al tocar cada fecha).
 * **Integridad estricta:** Candado temporal que únicamente permite registrar el día en curso, evitando la alteración retroactiva de rachas.
-* **Sistema de progresión y economía (Sucres):** Acumulación de experiencia (`XP`), subida de niveles y moneda interna (**Sucres**) canjeable por recompensas personalizadas en la **Bóveda**.
-* **Tareas y temporizador de enfoque:** Gestión de pendientes con prioridad, cuenta regresiva y cronómetro integrados mediante Web Audio API.
-* **Privacidad y almacenamiento local:** Persistencia sin conexión (`localStorage`) con exportación e importación de respaldos en JSON y modo privado protegido con PIN.
+* **Hoguera y Escudos de Hielo:** Sistema unificado de puntos diarios (`pts`) que reemplaza XP, niveles y Sucres. Cada ciclo de 100 pts completa la hoguera y otorga hasta 2 escudos automáticos para proteger la racha.
+* **Tareas y temporizador de enfoque:** Gestión de pendientes con prioridad (10 o 20 pts), cuenta regresiva y cronómetro integrados mediante Web Audio API.
+* **Privacidad y almacenamiento local:** Persistencia sin conexión (`localStorage`) con exportación e importación de respaldos en JSON, filtro de hábitos privados en la misma vista, desbloqueo por secuencia cardinal (hash SHA-256) y auto-bloqueo tras 90 segundos de inactividad o al perder el foco.
 
 ## Arquitectura del proyecto
 
 Construido con HTML5, CSS3 modular y JavaScript (ES Modules) aplicando principios SOLID, herencia y polimorfismo:
 
 * `js/Actividad.js`: Clase base abstracta para actividades registrables.
-* `js/Habito.js` y `js/Tarea.js`: Especializaciones polimórficas con reglas propias de cálculo de recompensas y validación de fechas.
-* `js/ProgresoManager.js`: Motor de experiencia, niveles y contabilidad de Sucres.
-* `js/StorageManager.js`: Capa de persistencia y migración de datos.
-* `js/ui/`: Vistas desacopladas (`BitacoraView`, `TareasView`, `BovedaView`), gestión de modales (`ModalManager`) y panel de temporizador (`TimerPanel`).
+* `js/Habito.js` y `js/Tarea.js`: Especializaciones polimórficas con reglas propias de puntuación y validación de fechas.
+* `js/ProgresoManager.js`: Motor de racha global, contabilidad de puntos diarios, Hoguera y Escudos de Hielo.
+* `js/StorageManager.js`: Capa de persistencia, respaldos y migración de datos.
+* `js/UI.js`: Coordinador principal de la interfaz, control de sesiones y auto-bloqueo.
+* `js/ui/`: Vistas desacopladas (`BitacoraView`, `TareasView`, `BovedaView`), gestión de modales (`ModalManager`), panel de temporizador (`TimerPanel`), iconos y utilidades.
 
 ## Ejecución en Linux
 
 1. Clona el repositorio:
 ```bash
-git clone https://github.com/AndersonVerdezoto/bitacora-habitos.git
+git clone [https://github.com/AndersonVerdezoto/bitacora-habitos.git](https://github.com/AndersonVerdezoto/bitacora-habitos.git)
 cd bitacora-habitos
-```
-
-2. Abre `index.html` directamente en tu navegador o inicia la aplicación en modo ventana aislada:
-```bash
-chmod +x iniciar.sh
-./iniciar.sh
-```
-
-## Hoja de ruta
-
-- [x] Arquitectura modular ES6 y separación de vistas
-- [x] Sistema de niveles, XP y economía de Sucres
-- [ ] Empaquetado nativo para Linux con Tauri y distribución en formato Flatpak
