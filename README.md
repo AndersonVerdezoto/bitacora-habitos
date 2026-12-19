@@ -46,7 +46,9 @@ HTML5, CSS3 modular y JavaScript puro con ES Modules, sin frameworks ni dependen
 bitacora-habitos/
 ├── index.html
 ├── iniciar.sh              # Lanza la app en ventana propia (Linux)
+├── fonts/                  # Fuentes locales (SIL OFL) con sus licencias
 ├── css/
+│   ├── fonts.css           # @font-face de las fuentes locales
 │   ├── tokens.css          # Variables, temas claro/oscuro, base global
 │   ├── layout.css          # Barra lateral, saludo, estructura
 │   ├── components.css      # Botones, modales, toast, temporizador
@@ -105,7 +107,9 @@ Todo vive en el `localStorage` de tu navegador. Si cambias de equipo o limpias l
 
 ## Licencia
 
-Distribuido bajo la licencia **GNU GPL v3.0**. Consulta el archivo [`LICENSE`](LICENSE) para más detalles.
+Distribuido bajo la licencia **GNU GPL v3.0 o posterior** (`GPL-3.0-or-later`). Consulta el archivo [`LICENSE`](LICENSE) para más detalles.
+
+Las fuentes incluidas en `fonts/` (Source Serif 4, Public Sans y JetBrains Mono) se distribuyen bajo la licencia **SIL Open Font License 1.1**; cada una trae su texto en esa misma carpeta.
 
 ## Autor
 
