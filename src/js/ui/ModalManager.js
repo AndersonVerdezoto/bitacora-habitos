@@ -28,6 +28,16 @@ const MAX_LARGO_ETIQUETA = 20;
 /** Historial de versiones que se muestra en el modal "Registro de cambios". */
 const CHANGELOG = [
   {
+    version: 'v2.3.0', titulo: 'App nativa',
+    cambios: [
+      'Bitácora ya es una aplicación nativa de escritorio (Tauri), sin depender del navegador.',
+      'Disponible como Flatpak: se instala con su propio ícono y funciona en cualquier distro de Linux.',
+      'Fuentes incluidas dentro de la app (licencia SIL OFL): ya no se descargan de internet.',
+      'Licencia declarada como GPL-3.0-or-later.',
+      'Estructura del proyecto: la app web vive en src/, y el empaquetado en src-tauri/ y flatpak/.'
+    ]
+  },
+  {
     version: 'v2.2.0', titulo: 'Menos es más',
     cambios: [
       'Mapa Global: un solo mapa de calor para todo el año y hábitos en lista compacta.',
@@ -267,8 +277,10 @@ export class ModalManager {
 
     const editId = this.habitoEditId;
     this.cerrarHabito();
-    this.acciones.alGuardarHabito({ nombre, emoji, descripcion, etiquetas, modoTiempo, timerMinutos,
-      puntos: Number(this.$('habitPuntos').value), privado: this.$('habitPrivado').checked }, editId);
+    this.acciones.alGuardarHabito({
+      nombre, emoji, descripcion, etiquetas, modoTiempo, timerMinutos,
+      puntos: Number(this.$('habitPuntos').value), privado: this.$('habitPrivado').checked
+    }, editId);
   }
 
   // =====================================================================

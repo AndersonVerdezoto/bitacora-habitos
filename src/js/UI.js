@@ -20,7 +20,7 @@ import { escapeHtml, MESES_COMPLETOS } from './ui/Utils.js';
 // =====================================================================
 // Constantes
 // =====================================================================
-const VERSION_APP = '2.2.0';
+const VERSION_APP = '2.3.0';
 const PALETA = ['#5D9C8C', '#D9A441', '#C1573F', '#7B8FC9', '#B06BA8', '#6FA85D', '#D48A3E'];
 const CIRC_ANILLO = 2 * Math.PI * 16;
 const ANCHO_MOVIL = 760;                    // px: por debajo, la barra lateral es un panel superpuesto

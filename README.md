@@ -4,7 +4,7 @@
 
 **Seguimiento de hábitos, tareas y enfoque diario. Local, privado y sin cuentas.**
 
-![Versión](https://img.shields.io/badge/versión-v2.2.0-5D9C8C?style=flat-square)
+![Versión](https://img.shields.io/badge/versión-v2.3.0-5D9C8C?style=flat-square)
 ![Licencia](https://img.shields.io/badge/licencia-GPL%20v3-blue?style=flat-square)
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES%20Modules-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
 ![Plataforma](https://img.shields.io/badge/plataforma-Linux-FCC624?style=flat-square&logo=linux&logoColor=black)
@@ -44,66 +44,79 @@ HTML5, CSS3 modular y JavaScript puro con ES Modules, sin frameworks ni dependen
 
 ```text
 bitacora-habitos/
-├── index.html
-├── iniciar.sh              # Lanza la app en ventana propia (Linux)
-├── fonts/                  # Fuentes locales (SIL OFL) con sus licencias
-├── css/
-│   ├── fonts.css           # @font-face de las fuentes locales
-│   ├── tokens.css          # Variables, temas claro/oscuro, base global
-│   ├── layout.css          # Barra lateral, saludo, estructura
-│   ├── components.css      # Botones, modales, toast, temporizador
-│   └── views.css           # Mapa de calor, tareas, bóveda
-└── js/
-    ├── main.js             # Punto de entrada
-    ├── UI.js               # Coordinador de la interfaz y auto-bloqueo
-    ├── Actividad.js        # Clase base abstracta
-    ├── Habito.js           # Hábito (hereda de Actividad)
-    ├── Tarea.js            # Tarea (hereda de Actividad)
-    ├── ProgresoManager.js  # Racha global, puntos, Hoguera y Escudos
-    ├── StorageManager.js   # Persistencia, respaldos y migración
-    ├── Timer.js            # Reloj reutilizable
-    └── ui/                 # Vistas, modales, reloj, iconos y utilidades
+├── src/                      # La app web (lo que ve el usuario)
+│   ├── index.html
+│   ├── bitacora-icon.svg
+│   ├── fonts/                # Fuentes locales (SIL OFL) con sus licencias
+│   ├── css/
+│   │   ├── fonts.css         # @font-face de las fuentes locales
+│   │   ├── tokens.css        # Variables, temas claro/oscuro, base global
+│   │   ├── layout.css        # Barra lateral, saludo, estructura
+│   │   ├── components.css    # Botones, modales, toast, temporizador
+│   │   └── views.css         # Mapa de calor, tareas, bóveda
+│   └── js/
+│       ├── main.js           # Punto de entrada
+│       ├── UI.js             # Coordinador de la interfaz y auto-bloqueo
+│       ├── Actividad.js      # Clase base abstracta
+│       ├── Habito.js         # Hábito (hereda de Actividad)
+│       ├── Tarea.js          # Tarea (hereda de Actividad)
+│       ├── ProgresoManager.js  # Racha global, puntos, Hoguera y Escudos
+│       ├── StorageManager.js # Persistencia, respaldos y migración
+│       ├── Timer.js          # Reloj reutilizable
+│       └── ui/               # Vistas, modales, reloj, iconos y utilidades
+├── src-tauri/                # Envoltorio nativo (Tauri)
+├── flatpak/                  # Manifiesto y metadatos del Flatpak
+└── iniciar.sh                # Lanzador antiguo con navegador (opcional)
 ```
 
 ## Instalación y ejecución (Linux)
 
+### Probar en el navegador (lo más rápido)
+
 **Requisitos:** Python 3 y un navegador moderno.
 
-1. Clona el repositorio:
+```bash
+git clone https://github.com/AndersonVerdezoto/bitacora-habitos.git
+cd bitacora-habitos/src
+python3 -m http.server 8765
+```
 
-   ```bash
-   git clone https://github.com/AndersonVerdezoto/bitacora-habitos.git
-   cd bitacora-habitos
-   ```
+Luego entra a [http://localhost:8765](http://localhost:8765).
 
-2. Inicia un servidor local y abre la app en el navegador:
+> La app usa ES Modules, por eso **no funciona abriendo `index.html` con doble clic**: el navegador bloquea los módulos desde `file://`. Siempre necesita el servidor local.
 
-   ```bash
-   python3 -m http.server 8765
-   ```
+### Como app nativa (Tauri)
 
-   Luego entra a [http://localhost:8765](http://localhost:8765).
+**Requisitos (Fedora):** Rust y las librerías de Tauri 2 (`webkit2gtk4.1-devel` y compañía; ver la [guía oficial](https://v2.tauri.app/start/prerequisites/)), más `cargo install tauri-cli --version "^2" --locked`.
 
-   > La app usa ES Modules, por eso **no funciona abriendo `index.html` con doble clic**: el navegador bloquea los módulos desde `file://`. Siempre necesita el servidor local.
+```bash
+cargo tauri dev
+```
 
-3. *(Opcional)* Para abrirla como ventana de aplicación, usa el script incluido. Está escrito para Brave instalado con Flatpak; ajusta la ruta `DIR` y el navegador a tu equipo:
+### Como Flatpak
 
-   ```bash
-   chmod +x iniciar.sh
-   ./iniciar.sh
-   ```
+**Requisitos:** `flatpak`, `org.flatpak.Builder` y el runtime `org.gnome.Platform//51` con su SDK, desde Flathub.
+
+```bash
+cargo tauri build -b deb
+cp src-tauri/target/release/bundle/deb/*_amd64.deb flatpak/bitacora.deb
+flatpak run org.flatpak.Builder --force-clean --user --install \
+  --repo=flatpak-repo build-dir flatpak/io.github.andersonverdezoto.Bitacora.yml
+flatpak run io.github.andersonverdezoto.Bitacora
+```
 
 ## Tus datos
 
-Todo vive en el `localStorage` de tu navegador. Si cambias de equipo o limpias los datos del navegador, los pierdes, así que usa **Perfil → Exportar respaldo** de vez en cuando y guarda el texto en un lugar seguro. Para recuperarlo, usa **Importar respaldo**.
+Todo vive en el almacenamiento local de la app (en el navegador, `localStorage`; en el Flatpak, dentro de `~/.var/app/io.github.andersonverdezoto.Bitacora/`). Cada forma de ejecutarla guarda sus datos por separado, y si limpias los datos o cambias de equipo los pierdes. Usa **Perfil → Exportar respaldo** de vez en cuando y guarda el texto en un lugar seguro. Para recuperarlo, usa **Importar respaldo**.
 
 ## Hoja de ruta
 
 - [x] Arquitectura modular con ES Modules y vistas separadas
 - [x] Sistema de puntos, Hoguera y Escudos de Hielo
 - [x] Hábitos privados con secuencia y auto-bloqueo
-- [ ] Empaquetado nativo para Linux con Tauri
-- [ ] Distribución en formato Flatpak
+- [x] Empaquetado nativo para Linux con Tauri
+- [x] Distribución en formato Flatpak (instalación local)
+- [ ] Publicación en Flathub (requiere capturas de pantalla)
 
 ## Licencia
 
