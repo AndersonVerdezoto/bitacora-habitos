@@ -1,0 +1,28 @@
+/* css/fonts.css
+   Fuentes incluidas con la app (licencia SIL OFL 1.1, ver carpeta fonts/).
+   Son fuentes variables: un archivo cubre todos los pesos del rango indicado.
+   Los nombres de "font-family" deben coincidir con los de tokens.css. */
+
+@font-face {
+  font-family: 'Source Serif 4';
+  src: url('../fonts/SourceSerif4-Variable.ttf') format('truetype');
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Public Sans';
+  src: url('../fonts/PublicSans-Variable.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../fonts/JetBrainsMono-Variable.ttf') format('truetype');
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
