@@ -8,3 +8,5 @@ Thumbs.db
 # Respaldos personales de la bitácora
 *.json
 !package.json
+!src-tauri/**/*.json
+src-tauri/target/

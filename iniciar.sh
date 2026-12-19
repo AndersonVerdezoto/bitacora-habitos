@@ -3,7 +3,7 @@ DIR="$HOME/Escritorio/HabitTracker"
 PORT=8765
 
 if ! ss -tuln | grep -q ":$PORT "; then
-    cd "$DIR" && python3 -m http.server $PORT > /dev/null 2>&1 &
+    cd "$DIR/src" && python3 -m http.server $PORT > /dev/null 2>&1 &
     sleep 0.5
 fi
 
