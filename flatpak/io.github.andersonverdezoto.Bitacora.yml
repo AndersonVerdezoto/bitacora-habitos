@@ -1,0 +1,45 @@
+# Receta del Flatpak de Bitácora.
+# Desempaqueta el .deb que genera Tauri y coloca cada pieza donde Flatpak la espera.
+id: io.github.andersonverdezoto.Bitacora
+runtime: org.gnome.Platform
+runtime-version: '51'          # si falla por WebKit, prueba con '50'
+sdk: org.gnome.Sdk
+command: bitacora
+
+# Permisos de la app. No hay red a propósito: Bitácora es 100 % local.
+finish-args:
+  - --socket=wayland           # mostrar la ventana en Wayland
+  - --socket=fallback-x11      # ...y en X11 si no hay Wayland
+  - --device=dri               # aceleración gráfica
+  - --share=ipc                # necesario para X11
+  - --socket=pulseaudio        # sonido del temporizador (Web Audio)
+
+modules:
+  - name: bitacora
+    buildsystem: simple
+    sources:
+      - type: file
+        path: bitacora.deb     # copia del .deb (ver comando más abajo)
+      - type: file
+        path: io.github.andersonverdezoto.Bitacora.metainfo.xml
+      - type: file
+        path: ../src/bitacora-icon.svg
+    build-commands:
+      # 1. Abrir el .deb
+      - ar -x bitacora.deb
+      - tar -xf data.tar.*
+      # 2. Ejecutable
+      - install -Dm755 usr/bin/* /app/bin/bitacora
+      # 3. Acceso directo (.desktop): se ajusta el comando y el ícono al ID de la app
+      - install -Dm644 usr/share/applications/*.desktop /app/share/applications/io.github.andersonverdezoto.Bitacora.desktop
+      - sed -i "s|^Exec=.*|Exec=bitacora|; s|^Icon=.*|Icon=io.github.andersonverdezoto.Bitacora|" /app/share/applications/io.github.andersonverdezoto.Bitacora.desktop
+      # 4. Íconos PNG (todos los tamaños) renombrados con el ID de la app
+      - |
+        for f in usr/share/icons/hicolor/*/apps/*.png; do
+          d=$(dirname "$f")
+          install -Dm644 "$f" "/app/${d#usr/}/io.github.andersonverdezoto.Bitacora.png"
+        done
+      # 5. Ícono vectorial (se ve nítido en el dock a cualquier tamaño)
+      - install -Dm644 bitacora-icon.svg /app/share/icons/hicolor/scalable/apps/io.github.andersonverdezoto.Bitacora.svg
+      # 6. Metadatos (nombre, licencia, descripción)
+      - install -Dm644 io.github.andersonverdezoto.Bitacora.metainfo.xml /app/share/metainfo/io.github.andersonverdezoto.Bitacora.metainfo.xml

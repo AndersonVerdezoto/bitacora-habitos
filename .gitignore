@@ -10,3 +10,8 @@ Thumbs.db
 !package.json
 !src-tauri/**/*.json
 src-tauri/target/
+
+build-dir/
+.flatpak-builder/
+flatpak-repo/
+flatpak/bitacora.deb

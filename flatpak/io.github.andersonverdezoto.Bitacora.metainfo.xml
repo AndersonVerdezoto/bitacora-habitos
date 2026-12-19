@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.andersonverdezoto.Bitacora</id>
+  <launchable type="desktop-id">io.github.andersonverdezoto.Bitacora.desktop</launchable>
+
+  <name>Bitácora</name>
+  <summary>Seguimiento de hábitos, tareas y enfoque diario</summary>
+  <developer id="io.github.andersonverdezoto">
+    <name>Anderson Verdezoto</name>
+  </developer>
+
+  <!-- Licencia de este archivo de metadatos y de la app -->
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <description>
+    <p>Bitácora es una aplicación para llevar tus hábitos día a día. Todo se guarda en tu propio equipo: sin servidores, sin registro y sin internet.</p>
+    <p>Marca lo que hiciste hoy, mira tu constancia en un mapa de calor anual y gana Escudos de Hielo que protegen tu racha.</p>
+  </description>
+
+  <url type="homepage">https://github.com/AndersonVerdezoto/bitacora-habitos</url>
+  <url type="bugtracker">https://github.com/AndersonVerdezoto/bitacora-habitos/issues</url>
+
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="0.1.0" date="2026-12-19"/>
+  </releases>
+</component>
